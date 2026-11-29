@@ -1,0 +1,76 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-orders
+      author: batuhan
+      changes:
+        - createTable:
+            tableName: orders
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_orders
+                    nullable: false
+              - column:
+                  name: idempotency_key
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: customer_id
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: event_id
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: seat_id
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: amount
+                  type: numeric(19,4)
+              - column:
+                  name: status
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: cancel_reason
+                  type: varchar(32)
+              - column:
+                  name: payment_deadline
+                  type: timestamp with time zone
+              - column:
+                  name: payment_attempts
+                  type: integer
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: orders
+            columnNames: idempotency_key
+            constraintName: uq_orders_idempotency_key
+        - sql:
+            sql: ALTER TABLE orders ADD CONSTRAINT ck_orders_amount CHECK (amount IS NULL OR amount > 0)
+        - sql:
+            sql: ALTER TABLE orders ADD CONSTRAINT ck_orders_payment_attempts CHECK (payment_attempts >= 0)
+        - sql:
+            sql: |
+              ALTER TABLE orders ADD CONSTRAINT ck_orders_state CHECK (
+                (status = 'PENDING' AND amount IS NULL AND cancel_reason IS NULL)
+                OR (status IN ('AWAITING_PAYMENT', 'CONFIRMED') AND amount IS NOT NULL AND cancel_reason IS NULL)
+                OR (status = 'CANCELLED' AND cancel_reason IS NOT NULL AND cancel_reason IN
+                    ('SEAT_UNAVAILABLE', 'PAYMENT_DECLINED', 'PAYMENT_UNRESOLVED', 'HOLD_EXPIRED', 'SEAT_LOST')))
