@@ -151,7 +151,7 @@ Money columns use `NUMERIC(19, 4)` and `BigDecimal` in code. Timestamps are `tim
 
 ### Overview
 
-`SEAT_INVENTORY`, `OUTBOX_EVENT` and `PROCESSED_MESSAGE` exist today, in `inventory_db`. The other tables are **Planned**.
+`SEAT_INVENTORY`, `OUTBOX_EVENT` and `PROCESSED_MESSAGE` exist in `inventory_db`, and `ORDERS` exists in `order_db`. The other tables are **Planned**.
 
 ```mermaid
 erDiagram
@@ -261,6 +261,45 @@ The database clock (`now()`) decides every hold and every expiry. The partial in
 | `processed_at` | `timestamptz`  | not null, set by the database |
 
 `InboxGuard` inserts the message id with `ON CONFLICT DO NOTHING`. One inserted row means the first delivery. It needs a transaction and throws without one, so the row exists only when the handler commits.
+
+### Order table
+
+`orders` in `order_db`, created by the Liquibase changeset `001-orders` ([ADR-002](adr/ADR-002-orchestrated-saga.md)).
+
+| Column             | Type            | Rule                                   |
+|:-------------------|:----------------|:---------------------------------------|
+| `id`               | `uuid`          | primary key                            |
+| `idempotency_key`  | `varchar(64)`   | not null, unique                       |
+| `customer_id`      | `varchar(64)`   | not null                               |
+| `event_id`         | `varchar(64)`   | not null                               |
+| `seat_id`          | `varchar(64)`   | not null                               |
+| `amount`           | `numeric(19,4)` | null or greater than zero              |
+| `status`           | `varchar(32)`   | see below                              |
+| `cancel_reason`    | `varchar(32)`   | see below                              |
+| `payment_deadline` | `timestamptz`   | null until the order awaits payment    |
+| `payment_attempts` | `integer`       | not null, zero or more                 |
+| `version`          | `bigint`        | optimistic lock, starts at 0           |
+
+One check constraint ties the amount and the reason to the status, so the database cannot hold an invalid state:
+
+| Status             | `amount`     | `cancel_reason`                |
+|:-------------------|:-------------|:-------------------------------|
+| `PENDING`          | null         | null                           |
+| `AWAITING_PAYMENT` | set          | null                           |
+| `CONFIRMED`        | set          | null                           |
+| `CANCELLED`        | null or set  | one of the five reason codes   |
+
+The reason codes are `SEAT_UNAVAILABLE`, `PAYMENT_DECLINED`, `PAYMENT_UNRESOLVED`, `HOLD_EXPIRED` and `SEAT_LOST`. The index on `payment_deadline` described under Indexes is **Planned** for `v0.4.0`.
+
+The entity `Order` allows only the changes of the order state machine above:
+
+| Method                       | From                              | To                 |
+|:-----------------------------|:----------------------------------|:-------------------|
+| `awaitPayment(amount, time)` | `PENDING`                         | `AWAITING_PAYMENT` |
+| `confirm()`                  | `AWAITING_PAYMENT`                | `CONFIRMED`        |
+| `cancel(reason)`             | `PENDING`, `AWAITING_PAYMENT`     | `CANCELLED`        |
+
+Any other change throws `IllegalStateException` and leaves the order unchanged. `awaitPayment` stores the amount and the payment deadline and sets the attempts to 1. `CONFIRMED` and `CANCELLED` are final.
 
 ## Seat rules
 
