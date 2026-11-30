@@ -151,7 +151,7 @@ Money columns use `NUMERIC(19, 4)` and `BigDecimal` in code. Timestamps are `tim
 
 ### Overview
 
-`SEAT_INVENTORY`, `OUTBOX_EVENT` and `PROCESSED_MESSAGE` exist in `inventory_db`, and `ORDERS` exists in `order_db`. The other tables are **Planned**.
+`SEAT_INVENTORY`, `OUTBOX_EVENT` and `PROCESSED_MESSAGE` exist in `inventory_db`. `ORDERS` and `OUTBOX_EVENT` exist in `order_db`. The other tables are **Planned**.
 
 ```mermaid
 erDiagram
@@ -237,7 +237,7 @@ The database clock (`now()`) decides every hold and every expiry. The partial in
 
 ### Outbox table
 
-`outbox_event` in `inventory_db`, created by the changeset `002-outbox-event` ([ADR-003](adr/ADR-003-outbox-and-inbox.md)). The other services get the same table when they get an outbox.
+`outbox_event` in `inventory_db` and in `order_db`, created by the changeset `002-outbox-event` of each service ([ADR-003](adr/ADR-003-outbox-and-inbox.md)). payment-service gets the same table when it gets an outbox.
 
 | Column         | Type           | Rule                           |
 |:---------------|:---------------|:-------------------------------|
@@ -406,7 +406,7 @@ When the job commits between the load and the save of the confirm, the save fail
 
 ## Outbox flow
 
-A service writes a message as a row of `outbox_event`, in the transaction of the state change. A poller sends the rows to Kafka afterwards ([ADR-003](adr/ADR-003-outbox-and-inbox.md), [ADR-008](adr/ADR-008-messaging-infrastructure.md)). Today only inventory-service has this flow.
+A service writes a message as a row of `outbox_event`, in the transaction of the state change. A poller sends the rows to Kafka afterwards ([ADR-003](adr/ADR-003-outbox-and-inbox.md), [ADR-008](adr/ADR-008-messaging-infrastructure.md)). inventory-service and order-service have this flow. payment-service gets it in `v0.4.0`.
 
 ```mermaid
 flowchart TD
@@ -433,16 +433,18 @@ Two pollers at the same time never take the same row, because locked rows are sk
 
 A cleanup deletes published rows older than 7 days, once an hour. It never deletes an unpublished row.
 
-| Setting                                | Default | Meaning                       |
-|:---------------------------------------|:--------|:------------------------------|
-| `inventory.outbox.poller.enabled`      | `true`  | Run the poller                |
-| `inventory.outbox.poller.interval`     | `500ms` | Wait between two runs         |
-| `inventory.outbox.poller.send-timeout` | `10s`   | Wait for one acknowledgement  |
-| `inventory.outbox.cleanup.enabled`     | `true`  | Run the cleanup               |
-| `inventory.outbox.cleanup.interval`    | `1h`    | Wait between two runs         |
-| `inventory.outbox.cleanup.retention`   | `7d`    | Age of the rows that go       |
+`<service>` is `inventory` or `order`.
 
-The producer uses `acks=all` and idempotence. A broker that is down delays a run by a few seconds and loses no row: `max.block.ms` is 5 s, the request timeout 10 s and the delivery timeout 15 s. The topic `inventory.events` has 3 partitions. The `test` profile turns off the jobs and the creation of topics.
+| Setting                                  | Default | Meaning                      |
+|:-----------------------------------------|:--------|:-----------------------------|
+| `<service>.outbox.poller.enabled`        | `true`  | Run the poller               |
+| `<service>.outbox.poller.interval`       | `500ms` | Wait between two runs        |
+| `<service>.outbox.poller.send-timeout`   | `10s`   | Wait for one acknowledgement |
+| `<service>.outbox.cleanup.enabled`       | `true`  | Run the cleanup              |
+| `<service>.outbox.cleanup.interval`      | `1h`    | Wait between two runs        |
+| `<service>.outbox.cleanup.retention`     | `7d`    | Age of the rows that go      |
+
+The producer uses `acks=all` and idempotence. A broker that is down delays a run by a few seconds and loses no row: `max.block.ms` is 5 s, the request timeout 10 s and the delivery timeout 15 s. inventory-service writes to `inventory.events`. order-service writes to `inventory.commands` and `payment.commands`. Each topic has 3 partitions. The `test` profile turns off the jobs and the creation of topics.
 
 ## Command handler
 
