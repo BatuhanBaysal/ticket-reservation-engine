@@ -47,6 +47,10 @@ management:
     health:
       show-details: never
 
+logging:
+  pattern:
+    level: "%5p [%X{correlationId:-}]"
+
 order:
   outbox:
     poller:
@@ -57,3 +61,6 @@ order:
       enabled: true
       interval: 1h
       retention: 7d
+  consumer:
+    enabled: true
+    retry-interval: 1s
