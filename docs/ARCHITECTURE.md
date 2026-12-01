@@ -151,7 +151,7 @@ Money columns use `NUMERIC(19, 4)` and `BigDecimal` in code. Timestamps are `tim
 
 ### Overview
 
-`SEAT_INVENTORY`, `OUTBOX_EVENT` and `PROCESSED_MESSAGE` exist in `inventory_db`. `ORDERS` and `OUTBOX_EVENT` exist in `order_db`. The other tables are **Planned**.
+`SEAT_INVENTORY`, `OUTBOX_EVENT` and `PROCESSED_MESSAGE` exist in `inventory_db`. `ORDERS`, `OUTBOX_EVENT` and `PROCESSED_MESSAGE` exist in `order_db`. The other tables are **Planned**.
 
 ```mermaid
 erDiagram
@@ -252,7 +252,7 @@ The database clock (`now()`) decides every hold and every expiry. The partial in
 
 ### Inbox table
 
-`processed_message` in `inventory_db`, created by the changeset `003-processed-message` ([ADR-003](adr/ADR-003-outbox-and-inbox.md)). The other services get the same table when they get an inbox.
+`processed_message` in `inventory_db` and in `order_db`, created by the changeset `003-processed-message` of each service ([ADR-003](adr/ADR-003-outbox-and-inbox.md)). payment-service gets the same table when it gets an inbox.
 
 | Column         | Type           | Rule                          |
 |:---------------|:---------------|:------------------------------|
@@ -484,6 +484,35 @@ While the handler runs, the correlation id of the envelope is in the logging con
 | `inventory.consumer.retry-interval` | `1s`    | Wait between two tries of a record |
 
 The service declares `inventory.commands` and `inventory.commands.dlt` with 3 partitions, so it can start before the producer. The `test` profile turns the listener off.
+
+## Event consumers
+
+order-service reads the events of the other services ([ADR-008](adr/ADR-008-messaging-infrastructure.md)). **Planned:** the saga that reacts to them, in `v0.3.0`. Until then `LoggingOrderEventHandler` only logs each message.
+
+`OrderEventListener` has two listeners in the group `order-service`: one for `inventory.events` and one for `payment.events`. Each runs on its own thread. A message goes through `InboxProcessor`. Each attempt is one transaction:
+
+1. The message id is inserted into the inbox. A message whose id is already there is a repeat, and the handler is skipped.
+2. The `OrderEventHandler` runs.
+3. The transaction commits.
+
+Two events of one order can arrive at the same moment from the two topics. When two transactions change the same order, the second one fails on the version. The whole attempt rolls back, the inbox row included, and the attempt starts again, at most 3 times. Then `OrderConflictException` goes to the error handling.
+
+The offset is committed by hand after the transaction, also for a repeated message. A failing message does not block the others:
+
+| Failure                                                              | Result                              |
+|:---------------------------------------------------------------------|:------------------------------------|
+| The handler fails, for example a database error                      | 3 retries, 1 s apart, then `.dlt`   |
+| Unknown type, invalid message, unsupported payload, unknown order id | `.dlt` at once, no retry            |
+| The record has no value                                              | `.dlt` at once, no retry            |
+
+A record in `inventory.events.dlt` or `payment.events.dlt` keeps its key and its partition, and its offset is committed at once. While the handler runs, the correlation id of the envelope is in the logging context and in every log line.
+
+| Setting                           | Default | Meaning                            |
+|:----------------------------------|:--------|:-----------------------------------|
+| `order.consumer.enabled`          | `true`  | Start the listeners                |
+| `order.consumer.retry-interval`   | `1s`    | Wait between two tries of a record |
+
+The service declares `inventory.events`, `payment.events` and their `.dlt` topics, and `inventory.commands` and `payment.commands`, each with 3 partitions. The `test` profile turns the listeners off.
 
 ## Decision records
 

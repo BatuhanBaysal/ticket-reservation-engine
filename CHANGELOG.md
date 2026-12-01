@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Kafka consumer of `inventory-service`: it reads `inventory.commands`, calls the command handler and commits the offset after the database commit. A failing message is retried 3 times and goes to `inventory.commands.dlt`, bad messages go there at once. The correlation id is in every log line of a message
 - Order table `orders` in `order-service` with a constraint for every order state and a unique idempotency key, and the `Order` entity that allows only the legal state changes
 - Outbox table, writer, poller and cleanup in `order-service`, the same design as in `inventory-service`. The service sends to `inventory.commands` and `payment.commands`
+- Inbox table `processed_message`, `InboxProcessor` and the Kafka consumers of `order-service`: two listeners read `inventory.events` and `payment.events`, a repeated message skips the handler, a version conflict is retried up to 3 times, and a failing message goes to its `.dlt` topic. Until the saga exists a handler only logs the messages
 
 ### Changed
 - ADR-005 and the engineering standards record the springdoc check: version 3.2.0 is built on Spring Boot 4.1. The project stays on Spring Boot 4.1.x
