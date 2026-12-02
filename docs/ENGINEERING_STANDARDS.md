@@ -36,6 +36,7 @@ Rules every module follows. A rule is **Planned** until the first module applies
 - Every message type has a sample message and a stored JSON file in the tests of `common-events`. A change of the wire format changes the file in the same pull request.
 - Producer: `acks=all`, idempotence on. Consumer: manual commit after the database commit.
 - Retry 3 times, then `<topic>.dlt`. Unknown and invalid messages go there without a retry.
+- A handler ignores a message that does not fit the state and logs a warning. An unknown order and a payload the service does not handle are errors: they go to `<topic>.dlt` without a retry.
 
 ## Required tests
 
