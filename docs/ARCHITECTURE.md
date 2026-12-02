@@ -44,7 +44,7 @@ Compensation paths (details in ADR-002 and ADR-004):
 
 Saga steps by milestone ([ADR-002](adr/ADR-002-orchestrated-saga.md)):
 
-- **Planned** for `v0.3.0`: the happy path, `SeatHoldRejected` and `PaymentDeclined` (steps 1, 2, 2a, 3, 3a and 4).
+- `v0.3.0`: steps 2, 2a, 3, 3a and 4 are built (see Saga). **Planned** for `v0.3.0`: step 1, `POST /orders`.
 - **Planned** for `v0.4.0`: the payment deadline job (3b), `SeatConfirmFailed` (4a), `SeatHoldExpired` (5) and the rule for a late `PaymentCompleted`.
 
 ## State machines
@@ -487,7 +487,7 @@ The service declares `inventory.commands` and `inventory.commands.dlt` with 3 pa
 
 ## Event consumers
 
-order-service reads the events of the other services ([ADR-008](adr/ADR-008-messaging-infrastructure.md)). **Planned:** the saga that reacts to them, in `v0.3.0`. Until then `LoggingOrderEventHandler` only logs each message.
+order-service reads the events of the other services ([ADR-008](adr/ADR-008-messaging-infrastructure.md)). The saga reacts to them (see Saga).
 
 `OrderEventListener` has two listeners in the group `order-service`: one for `inventory.events` and one for `payment.events`. Each runs on its own thread. A message goes through `InboxProcessor`. Each attempt is one transaction:
 
@@ -513,6 +513,33 @@ A record in `inventory.events.dlt` or `payment.events.dlt` keeps its key and its
 | `order.consumer.retry-interval`   | `1s`    | Wait between two tries of a record |
 
 The service declares `inventory.events`, `payment.events` and their `.dlt` topics, and `inventory.commands` and `payment.commands`, each with 3 partitions. The `test` profile turns the listeners off.
+
+## Saga
+
+`OrderSaga` is the only `OrderEventHandler` ([ADR-002](adr/ADR-002-orchestrated-saga.md)). It runs inside the transaction of `InboxProcessor`, so the order change, the command in the outbox and the inbox row commit together or not at all. It finds the order by the order id of the payload.
+
+| Event                   | Order change                  | Command                 |
+|:------------------------|:------------------------------|:------------------------|
+| `SeatHeld` (2)          | `AWAITING_PAYMENT`            | `ProcessPaymentCommand` |
+| `SeatHoldRejected` (2a) | `CANCELLED(SEAT_UNAVAILABLE)` | none                    |
+| `PaymentCompleted` (3)  | none                          | `ConfirmSeatCommand`    |
+| `PaymentDeclined` (3a)  | `CANCELLED(PAYMENT_DECLINED)` | `ReleaseSeatCommand`    |
+| `SeatConfirmed` (4)     | `CONFIRMED`                   | none                    |
+
+On `SeatHeld` the price becomes the amount, the payment deadline is 30 seconds ahead and the attempts are 1. The payment request id is the order id. The commands keep the correlation id of the event and use the order id as key. `ProcessPaymentCommand` goes to `payment.commands`, the other two go to `inventory.commands`.
+
+`SeatHeld` and `SeatHoldRejected` need a `PENDING` order. The other three events need an order that is `AWAITING_PAYMENT`. A message that does not fit the state of the order changes nothing, writes no command and logs a warning. The message still counts as processed.
+
+Two cases are errors and the record goes to the dead-letter topic without retries:
+
+| Case                                     | Exception                     |
+|:-----------------------------------------|:------------------------------|
+| The order id of the payload is not known | `UnknownOrderException`       |
+| The service does not handle the payload  | `UnsupportedMessageException` |
+
+Both roll back the transaction, so no inbox row stays.
+
+**Planned** for `v0.4.0`: `SeatConfirmFailed`, `SeatHoldExpired` and `PaymentCancelled`, the rule for a late `PaymentCompleted` and the payment deadline job. Until then the three events go to the dead-letter topic and a late `PaymentCompleted` is ignored.
 
 ## Decision records
 
