@@ -37,6 +37,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.testcontainers.kafka.KafkaContainer;
 
@@ -54,7 +55,7 @@ class OrderEventListenerKafkaTest {
     private static final String PAYMENT_DLT = DeadLetterTopics.of(Topics.PAYMENT_EVENTS);
     private static final Duration LONG_WAIT = Duration.ofSeconds(30);
 
-    @MockitoSpyBean
+    @MockitoBean
     private OrderEventHandler handler;
 
     @MockitoSpyBean

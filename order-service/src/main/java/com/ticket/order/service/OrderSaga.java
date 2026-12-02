@@ -1,0 +1,124 @@
+package com.ticket.order.service;
+
+import com.ticket.events.MessageEnvelope;
+import com.ticket.events.MessageTypes;
+import com.ticket.events.Require;
+import com.ticket.events.Topics;
+import com.ticket.events.inventory.ConfirmSeatCommand;
+import com.ticket.events.inventory.ReleaseSeatCommand;
+import com.ticket.events.inventory.SeatConfirmed;
+import com.ticket.events.inventory.SeatHeld;
+import com.ticket.events.inventory.SeatHoldRejected;
+import com.ticket.events.payment.PaymentCompleted;
+import com.ticket.events.payment.PaymentDeclined;
+import com.ticket.events.payment.ProcessPaymentCommand;
+import com.ticket.order.domain.CancelReason;
+import com.ticket.order.domain.Order;
+import com.ticket.order.domain.OrderStatus;
+import com.ticket.order.messaging.outbox.OutboxWriter;
+import com.ticket.order.repository.OrderRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+@Component
+public class OrderSaga implements OrderEventHandler {
+
+    static final Duration PAYMENT_TIMEOUT = Duration.ofSeconds(30);
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(OrderSaga.class);
+
+    private final OrderRepository orders;
+    private final OutboxWriter outbox;
+    private final Clock clock;
+
+    public OrderSaga(OrderRepository orders, OutboxWriter outbox, Clock clock) {
+        this.orders = orders;
+        this.outbox = outbox;
+        this.clock = clock;
+    }
+
+    @Override
+    public void handle(MessageEnvelope<?> envelope) {
+        Require.notNull(envelope, "envelope");
+        switch (envelope.payload()) {
+            case SeatHeld event -> onSeatHeld(envelope, event);
+            case SeatHoldRejected event -> onSeatHoldRejected(envelope, event);
+            case PaymentCompleted event -> onPaymentCompleted(envelope, event);
+            case PaymentDeclined event -> onPaymentDeclined(envelope, event);
+            case SeatConfirmed event -> onSeatConfirmed(envelope, event);
+            default -> throw new UnsupportedMessageException(envelope.type());
+        }
+    }
+
+    private void onSeatHeld(MessageEnvelope<?> envelope, SeatHeld event) {
+        Order order = find(event.orderId());
+        if (order.getStatus() != OrderStatus.PENDING) {
+            ignore(envelope, order);
+            return;
+        }
+        order.awaitPayment(event.price(), clock.instant().plus(PAYMENT_TIMEOUT));
+        orders.saveAndFlush(order);
+        send(envelope, Topics.PAYMENT_COMMANDS, order, MessageTypes.PROCESS_PAYMENT_COMMAND,
+            new ProcessPaymentCommand(order.getId(), order.getId(), event.price()));
+    }
+
+    private void onSeatHoldRejected(MessageEnvelope<?> envelope, SeatHoldRejected event) {
+        Order order = find(event.orderId());
+        if (order.getStatus() != OrderStatus.PENDING) {
+            ignore(envelope, order);
+            return;
+        }
+        order.cancel(CancelReason.SEAT_UNAVAILABLE);
+        orders.saveAndFlush(order);
+    }
+
+    private void onPaymentCompleted(MessageEnvelope<?> envelope, PaymentCompleted event) {
+        Order order = find(event.orderId());
+        if (order.getStatus() != OrderStatus.AWAITING_PAYMENT) {
+            ignore(envelope, order);
+            return;
+        }
+        send(envelope, Topics.INVENTORY_COMMANDS, order, MessageTypes.CONFIRM_SEAT_COMMAND,
+            new ConfirmSeatCommand(order.getId(), order.getEventId(), order.getSeatId()));
+    }
+
+    private void onPaymentDeclined(MessageEnvelope<?> envelope, PaymentDeclined event) {
+        Order order = find(event.orderId());
+        if (order.getStatus() != OrderStatus.AWAITING_PAYMENT) {
+            ignore(envelope, order);
+            return;
+        }
+        order.cancel(CancelReason.PAYMENT_DECLINED);
+        orders.saveAndFlush(order);
+        send(envelope, Topics.INVENTORY_COMMANDS, order, MessageTypes.RELEASE_SEAT_COMMAND,
+            new ReleaseSeatCommand(order.getId(), order.getEventId(), order.getSeatId()));
+    }
+
+    private void onSeatConfirmed(MessageEnvelope<?> envelope, SeatConfirmed event) {
+        Order order = find(event.orderId());
+        if (order.getStatus() != OrderStatus.AWAITING_PAYMENT) {
+            ignore(envelope, order);
+            return;
+        }
+        order.confirm();
+        orders.saveAndFlush(order);
+    }
+
+    private Order find(UUID orderId) {
+        return orders.findById(orderId).orElseThrow(() -> new UnknownOrderException(orderId));
+    }
+
+    private void send(MessageEnvelope<?> cause, String topic, Order order, String type, Object payload) {
+        MessageEnvelope<Object> command = MessageEnvelope.of(cause.correlationId(), type, payload);
+        outbox.write(topic, order.getId().toString(), command);
+    }
+
+    private static void ignore(MessageEnvelope<?> envelope, Order order) {
+        LOGGER.warn("Ignored {} {} for order {}: the order is {}",
+            envelope.type(), envelope.messageId(), order.getId(), order.getStatus());
+    }
+}
