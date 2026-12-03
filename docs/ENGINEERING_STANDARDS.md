@@ -7,6 +7,7 @@ Rules every module follows. A rule is **Planned** until the first module applies
 - Packages: `controller`, `service`, `repository`, `domain` and `messaging` (Kafka consumers, outbox, inbox and topic settings). No business logic in controllers.
 - Input validation with Bean Validation. One global exception handler that returns `ProblemDetail` (RFC 9457).
 - REST rules of order-service: [ADR-007](adr/ADR-007-order-api.md).
+- A `500` response has no internal details. The exception goes to the log with its stack trace.
 - Config profiles: `local`, `test`. Secrets come from environment variables.
 - Actuator health endpoints. OpenAPI through springdoc 3.2.0, the version built on Boot 4.1 ([ADR-005](adr/ADR-005-scope-and-platform.md)). A newer springdoc line needs a newer Boot line.
 - One multi-stage Dockerfile per service.
