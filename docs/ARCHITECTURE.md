@@ -44,7 +44,7 @@ Compensation paths (details in ADR-002 and ADR-004):
 
 Saga steps by milestone ([ADR-002](adr/ADR-002-orchestrated-saga.md)):
 
-- `v0.3.0`: steps 2, 2a, 3, 3a and 4 are built (see Saga). **Planned** for `v0.3.0`: step 1, `POST /orders`.
+- `v0.3.0`: steps 1, 2, 2a, 3, 3a and 4 are built (see Order API and Saga).
 - **Planned** for `v0.4.0`: the payment deadline job (3b), `SeatConfirmFailed` (4a), `SeatHoldExpired` (5) and the rule for a late `PaymentCompleted`.
 
 ## State machines
@@ -513,6 +513,44 @@ A record in `inventory.events.dlt` or `payment.events.dlt` keeps its key and its
 | `order.consumer.retry-interval`   | `1s`    | Wait between two tries of a record |
 
 The service declares `inventory.events`, `payment.events` and their `.dlt` topics, and `inventory.commands` and `payment.commands`, each with 3 partitions. The `test` profile turns the listeners off.
+
+## Order API
+
+`POST /orders` creates an order and starts the saga with step 1 ([ADR-007](adr/ADR-007-order-api.md), [ADR-002](adr/ADR-002-orchestrated-saga.md)). **Planned:** `GET /orders/{id}`, in `v0.3.0`.
+
+| Input              | Rule                                  |
+|:-------------------|:--------------------------------------|
+| `Idempotency-Key`  | Header. Required. 1 to 64 characters. |
+| `X-Customer-Id`    | Header. Required. 1 to 64 characters. |
+| `X-Correlation-Id` | Header. Optional. See below.          |
+| `eventId`          | Body. Required. 1 to 64 characters.   |
+| `seatId`           | Body. Required. 1 to 64 characters.   |
+
+In one transaction, `OrderService` inserts the order as `PENDING` and writes `HoldSeatCommand` to the outbox with the order id as key. The answer is `202 Accepted` with the header `Location: /orders/{id}` and the body `{"orderId": "..."}`. The client reads the state later.
+
+The unique key of the order decides which request creates the order:
+
+| Request                                  | Answer                    |
+|:-----------------------------------------|:--------------------------|
+| New key                                  | `202`, a new order        |
+| Known key, same customer, event and seat | `202`, the same order id  |
+| Known key, other customer, event or seat | `422`, nothing is created |
+
+Requests with the same key at the same moment: one insert wins. The others fail on the unique key, read the stored order in a new transaction and answer as for a known key. A repeated request writes no second command.
+
+The correlation id is the value of `X-Correlation-Id` when it has 1 to 64 visible ASCII characters. Otherwise a new one is created. It becomes the correlation id of `HoldSeatCommand`.
+
+Every error is a `ProblemDetail` (`application/problem+json`) from `ApiExceptionHandler`:
+
+| Status | Cause                                              |
+|:-------|:---------------------------------------------------|
+| `400`  | Missing or invalid header, invalid or missing body |
+| `405`  | The method is not allowed for the path             |
+| `415`  | The content type is not JSON                       |
+| `422`  | The key was used before with another request       |
+| `500`  | Unexpected error, no internal details in the body  |
+
+The exception of a `500` goes to the log. **Planned:** `404` for an unknown order comes with `GET /orders/{id}`.
 
 ## Saga
 
