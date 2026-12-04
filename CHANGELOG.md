@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Inbox table `processed_message`, `InboxProcessor` and the Kafka consumers of `order-service`: two listeners read `inventory.events` and `payment.events`, a repeated message skips the handler, a version conflict is retried up to 3 times, and a failing message goes to its `.dlt` topic. Until the saga exists a handler only logs the messages
 - Saga of `order-service`: `OrderSaga` turns `SeatHeld`, `SeatHoldRejected`, `PaymentCompleted`, `PaymentDeclined` and `SeatConfirmed` into order changes and commands in the outbox, in one transaction with the inbox row. A message that does not fit the state of the order is ignored with a warning
 - `POST /orders` in `order-service`: it creates a `PENDING` order and writes `HoldSeatCommand` to the outbox in one transaction. The same `Idempotency-Key` with the same request returns the same order, another request answers `422`, and 20 requests at the same moment create one order. Every error is a `ProblemDetail`
+- `GET /orders/{id}` in `order-service`: it returns the stored state of an order, `404` for an unknown order and `400` for an invalid id
+- Correlation id filter in `order-service`: it takes a valid `X-Correlation-Id` or creates one, puts it in the logging context, sets it in the response header and removes it after the request. `POST /orders` uses it for `HoldSeatCommand`
 
 ### Changed
 - ADR-005 and the engineering standards record the springdoc check: version 3.2.0 is built on Spring Boot 4.1. The project stays on Spring Boot 4.1.x
