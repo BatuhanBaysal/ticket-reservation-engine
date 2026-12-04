@@ -1,6 +1,7 @@
 package com.ticket.order.controller;
 
 import com.ticket.order.service.IdempotencyKeyReuseException;
+import com.ticket.order.service.UnknownOrderException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatusCode;
@@ -13,6 +14,13 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    @ExceptionHandler(UnknownOrderException.class)
+    ProblemDetail handleUnknownOrder(UnknownOrderException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(404), exception.getMessage());
+        problem.setTitle("Order not found");
+        return problem;
+    }
 
     @ExceptionHandler(IdempotencyKeyReuseException.class)
     ProblemDetail handleKeyReuse(IdempotencyKeyReuseException exception) {
