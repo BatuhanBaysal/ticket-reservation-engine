@@ -10,6 +10,8 @@ import com.ticket.order.messaging.outbox.OutboxWriter;
 import com.ticket.order.repository.OrderRepository;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -17,6 +19,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class OrderService {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(OrderService.class);
 
     private final OrderRepository orders;
     private final OutboxWriter outbox;
@@ -35,11 +39,18 @@ public class OrderService {
             return replay(existing.get(), command);
         }
         try {
-            return insert(command);
+            UUID orderId = insert(command);
+            LOGGER.info("Created order {}", orderId);
+            return orderId;
         } catch (DataIntegrityViolationException e) {
             Order winner = orders.findByIdempotencyKey(command.idempotencyKey()).orElseThrow(() -> e);
             return replay(winner, command);
         }
+    }
+
+    public Order find(UUID orderId) {
+        Require.notNull(orderId, "orderId");
+        return orders.findById(orderId).orElseThrow(() -> new UnknownOrderException(orderId));
     }
 
     private UUID insert(CreateOrderCommand command) {
@@ -62,6 +73,7 @@ public class OrderService {
         if (!sameRequest) {
             throw new IdempotencyKeyReuseException();
         }
+        LOGGER.info("Repeated request for order {}", order.getId());
         return order.getId();
     }
 }
