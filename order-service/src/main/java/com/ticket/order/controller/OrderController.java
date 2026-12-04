@@ -8,7 +8,10 @@ import jakarta.validation.constraints.Size;
 import java.net.URI;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,7 +23,6 @@ public class OrderController {
 
     static final String IDEMPOTENCY_KEY = "Idempotency-Key";
     static final String CUSTOMER_ID = "X-Customer-Id";
-    static final String CORRELATION_ID = "X-Correlation-Id";
 
     private final OrderService orders;
 
@@ -32,12 +34,17 @@ public class OrderController {
     public ResponseEntity<OrderCreatedResponse> create(
         @RequestHeader(IDEMPOTENCY_KEY) @NotBlank @Size(max = 64) String idempotencyKey,
         @RequestHeader(CUSTOMER_ID) @NotBlank @Size(max = 64) String customerId,
-        @RequestHeader(value = CORRELATION_ID, required = false) String correlationId,
+        @RequestAttribute(CorrelationIdFilter.ATTRIBUTE) String correlationId,
         @Valid @RequestBody CreateOrderRequest request) {
         UUID orderId = orders.create(new CreateOrderCommand(
-            idempotencyKey, customerId, request.eventId(), request.seatId(), CorrelationIds.resolve(correlationId)));
+            idempotencyKey, customerId, request.eventId(), request.seatId(), correlationId));
         return ResponseEntity.accepted()
             .location(URI.create("/orders/" + orderId))
             .body(new OrderCreatedResponse(orderId));
+    }
+
+    @GetMapping("/{id}")
+    public OrderResponse get(@PathVariable("id") UUID id) {
+        return OrderResponse.from(orders.find(id));
     }
 }

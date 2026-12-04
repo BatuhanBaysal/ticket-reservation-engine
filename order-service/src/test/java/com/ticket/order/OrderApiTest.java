@@ -13,6 +13,7 @@ import com.ticket.events.MessageTypes;
 import com.ticket.events.Topics;
 import com.ticket.events.inventory.HoldSeatCommand;
 import com.ticket.order.controller.CorrelationIds;
+import com.ticket.order.controller.CorrelationIdFilter;
 import com.ticket.order.controller.OrderCreatedResponse;
 
 import java.io.UnsupportedEncodingException;
@@ -52,6 +53,9 @@ class OrderApiTest {
     private WebApplicationContext context;
 
     @Autowired
+    private CorrelationIdFilter filter;
+
+    @Autowired
     private JdbcClient jdbc;
 
     @Autowired
@@ -65,7 +69,7 @@ class OrderApiTest {
     void emptyTheTablesAndBuildMockMvc() {
         jdbc.sql("DELETE FROM outbox_event").update();
         jdbc.sql("DELETE FROM orders").update();
-        mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
+        mockMvc = MockMvcBuilders.webAppContextSetup(context).addFilters(filter).build();
     }
 
     @Test

@@ -7,6 +7,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ticket.order.controller.CorrelationIdFilter;
+
 import com.ticket.order.messaging.outbox.OutboxWriter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,6 +37,9 @@ class OrderApiOutboxFailureTest {
     private WebApplicationContext context;
 
     @Autowired
+    private CorrelationIdFilter filter;
+
+    @Autowired
     private JdbcClient jdbc;
 
     private MockMvc mockMvc;
@@ -43,7 +48,7 @@ class OrderApiOutboxFailureTest {
     void emptyTheTablesAndBreakTheWriter() {
         jdbc.sql("DELETE FROM orders").update();
         doThrow(new IllegalStateException("boom")).when(outbox).write(any(), any(), any());
-        mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
+        mockMvc = MockMvcBuilders.webAppContextSetup(context).addFilters(filter).build();
     }
 
     @Test
