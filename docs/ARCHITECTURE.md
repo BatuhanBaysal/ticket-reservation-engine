@@ -516,7 +516,7 @@ The service declares `inventory.events`, `payment.events` and their `.dlt` topic
 
 ## Order API
 
-`POST /orders` creates an order and starts the saga with step 1 ([ADR-007](adr/ADR-007-order-api.md), [ADR-002](adr/ADR-002-orchestrated-saga.md)). **Planned:** `GET /orders/{id}`, in `v0.3.0`.
+`POST /orders` creates an order and starts the saga with step 1. `GET /orders/{id}` reads it ([ADR-007](adr/ADR-007-order-api.md), [ADR-002](adr/ADR-002-orchestrated-saga.md)).
 
 | Input              | Rule                                  |
 |:-------------------|:--------------------------------------|
@@ -538,19 +538,46 @@ The unique key of the order decides which request creates the order:
 
 Requests with the same key at the same moment: one insert wins. The others fail on the unique key, read the stored order in a new transaction and answer as for a known key. A repeated request writes no second command.
 
-The correlation id is the value of `X-Correlation-Id` when it has 1 to 64 visible ASCII characters. Otherwise a new one is created. It becomes the correlation id of `HoldSeatCommand`.
+The correlation id comes from the filter (see Correlation id). It becomes the correlation id of `HoldSeatCommand`.
 
 Every error is a `ProblemDetail` (`application/problem+json`) from `ApiExceptionHandler`:
 
-| Status | Cause                                              |
-|:-------|:---------------------------------------------------|
-| `400`  | Missing or invalid header, invalid or missing body |
-| `405`  | The method is not allowed for the path             |
-| `415`  | The content type is not JSON                       |
-| `422`  | The key was used before with another request       |
-| `500`  | Unexpected error, no internal details in the body  |
+| Status | Cause                                              || Status | Cause                                         |
+|:-------|:----------------------------------------------|
+| `400`  | Missing or invalid header or body, invalid id |
+| `404`  | The order id is not known                     |
+| `405`  | The method is not allowed for the path        |
+| `415`  | The content type is not JSON                  |
+| `422`  | The key was used before with another request  |
+| `500`  | Unexpected error, no internal details         |
 
-The exception of a `500` goes to the log. **Planned:** `404` for an unknown order comes with `GET /orders/{id}`.
+The exception of a `500` goes to the log.
+
+### Read an order
+
+`GET /orders/{id}` answers `200` with the stored state:
+
+| Field          | Value                                 |
+|:---------------|:--------------------------------------|
+| `orderId`      | The id of the order                   |
+| `status`       | One of the four states                |
+| `cancelReason` | `null` unless the order is cancelled  |
+| `eventId`      | As in the request                     |
+| `seatId`       | As in the request                     |
+| `amount`       | `null` until the order awaits payment |
+
+A field without a value is `null`. An unknown id answers `404` and an id that is not a UUID answers `400`. Nothing checks who reads an order yet (see Known limitations in the README).
+
+### Correlation id
+
+`CorrelationIdFilter` runs first for every request. It takes `X-Correlation-Id` when the value has 1 to 64 visible ASCII characters and creates a new id otherwise. Then it:
+
+1. puts the id in the logging context, and the log pattern prints it in every line,
+2. sets the id as the `X-Correlation-Id` header of the response, an error response too,
+3. gives the id to the controller as a request attribute, and `POST /orders` writes it into `HoldSeatCommand`,
+4. removes the id from the logging context when the request ends.
+
+The id then travels in the envelope of every message. A listener puts the id of the envelope in the logging context while it handles the message. So one id connects a request, its messages and its log lines.
 
 ## Saga
 
