@@ -29,6 +29,15 @@ final class LogCapture implements AutoCloseable {
             .toList();
     }
 
+    List<Line> lines() {
+        return appender.events.stream()
+            .map(event -> new Line(event.getFormattedMessage(), event.getMDCPropertyMap().get("correlationId")))
+            .toList();
+    }
+
+    record Line(String message, String correlationId) {
+    }
+
     @Override
     public void close() {
         logger.detachAppender(appender);
