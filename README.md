@@ -107,7 +107,7 @@ Measured by the tests of `inventory-service` with `mvn clean verify`. Each concu
 - Each service runs as one instance. Two instances could send the rows of one order out of order ([ADR-008](docs/adr/ADR-008-messaging-infrastructure.md)).
 - The hold time is one value for all seats (default 10 minutes).
 - Redis is not needed for correctness. A stale Redis key can reject a valid hold until it expires, at most the hold duration ([ADR-001](docs/adr/ADR-001-seat-hold.md)).
-- Seats are created with SQL or in tests. There is no API for it.
+- Seats come from the sample data of the `local` profile (the event `evt-demo`, seats `A-1` to `A-20`) or from SQL. There is no API to create seats.
 - No frontend and no notification service in `v1.0.0` ([ADR-005](docs/adr/ADR-005-scope-and-platform.md)).
 - Local only. No cloud deployment.
 
