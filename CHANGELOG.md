@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `POST /orders` in `order-service`: it creates a `PENDING` order and writes `HoldSeatCommand` to the outbox in one transaction. The same `Idempotency-Key` with the same request returns the same order, another request answers `422`, and 20 requests at the same moment create one order. Every error is a `ProblemDetail`
 - `GET /orders/{id}` in `order-service`: it returns the stored state of an order, `404` for an unknown order and `400` for an invalid id
 - Correlation id filter in `order-service`: it takes a valid `X-Correlation-Id` or creates one, puts it in the logging context, sets it in the response header and removes it after the request. `POST /orders` uses it for `HoldSeatCommand`
+- Sample seats for the `local` profile of `inventory-service`: the event `evt-demo` with the seats `A-1` to `A-20`, created once by a Liquibase changeset with the context `local`. The default profile and the `test` profile create none
 
 ### Changed
 - ADR-005 and the engineering standards record the springdoc check: version 3.2.0 is built on Spring Boot 4.1. The project stays on Spring Boot 4.1.x
@@ -29,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The architecture document marks the saga steps by milestone
 - Known limitations of the README: reading an order is not authorized, dead-letter topics have no reader and the inbox is not cleaned up
 - Seat hold, confirm and release are split into steps that run inside the transaction of a caller and a helper for the attempts. The behavior does not change
+- Known limitations of the README: seats come from the sample data of the `local` profile or from SQL
 
 ---
 
