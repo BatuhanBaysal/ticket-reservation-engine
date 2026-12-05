@@ -1,0 +1,12 @@
+databaseChangeLog:
+  - changeSet:
+      id: 004-sample-seats
+      author: batuhan
+      context: local
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO seat_inventory (id, event_id, seat_id, status, price, version)
+              SELECT gen_random_uuid(), 'evt-demo', 'A-' || seat_number, 'AVAILABLE', 49.9000, 0
+              FROM generate_series(1, 20) AS seat_number
+              ON CONFLICT (event_id, seat_id) DO NOTHING
