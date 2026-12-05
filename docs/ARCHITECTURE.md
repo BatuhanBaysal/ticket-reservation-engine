@@ -235,6 +235,18 @@ The status decides which of the two nullable columns are filled. One check const
 
 The database clock (`now()`) decides every hold and every expiry. The partial index `idx_seat_inventory_held_expiry` is described under Indexes.
 
+### Sample seats
+
+The changeset `004-sample-seats` creates the event `evt-demo` with the seats `A-1` to `A-20`. Each seat is `AVAILABLE` and costs `49.9000`. It has the Liquibase context `local`, so only the `local` profile runs it. A seat that exists already is skipped, so a database with hand-made seats still starts.
+
+| Profile   | Liquibase context | Sample seats |
+|:----------|:------------------|:-------------|
+| `local`   | `local`           | yes          |
+| `test`    | `default`         | no           |
+| (default) | `default`         | no           |
+
+Liquibase runs a changeset with a context also when the run has no context at all. So `application.yml` sets the context `default`, and the `local` profile replaces it.
+
 ### Outbox table
 
 `outbox_event` in `inventory_db` and in `order_db`, created by the changeset `002-outbox-event` of each service ([ADR-003](adr/ADR-003-outbox-and-inbox.md)). payment-service gets the same table when it gets an outbox.
