@@ -7,3 +7,5 @@ databaseChangeLog:
       file: db/changelog/changes/002-outbox-event.yaml
   - include:
       file: db/changelog/changes/003-processed-message.yaml
+  - include:
+      file: db/changelog/changes/004-sample-seats.yaml
