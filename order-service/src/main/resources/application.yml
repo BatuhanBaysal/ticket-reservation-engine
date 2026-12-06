@@ -51,6 +51,11 @@ logging:
   pattern:
     level: "%5p [%X{correlationId:-}]"
 
+springdoc:
+  swagger-ui:
+    enabled: false
+  override-with-generic-response: false
+
 order:
   outbox:
     poller:
