@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `GET /orders/{id}` in `order-service`: it returns the stored state of an order, `404` for an unknown order and `400` for an invalid id
 - Correlation id filter in `order-service`: it takes a valid `X-Correlation-Id` or creates one, puts it in the logging context, sets it in the response header and removes it after the request. `POST /orders` uses it for `HoldSeatCommand`
 - Sample seats for the `local` profile of `inventory-service`: the event `evt-demo` with the seats `A-1` to `A-20`, created once by a Liquibase changeset with the context `local`. The default profile and the `test` profile create none
+- OpenAPI description of `order-service` at `/v3/api-docs` (springdoc 3.2.0, no Swagger UI): both endpoints with their headers, bodies and answers. The errors are described as `ProblemDetail` and every response has the `X-Correlation-Id` header
 
 ### Changed
 - ADR-005 and the engineering standards record the springdoc check: version 3.2.0 is built on Spring Boot 4.1. The project stays on Spring Boot 4.1.x
