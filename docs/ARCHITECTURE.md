@@ -591,6 +591,21 @@ A field without a value is `null`. An unknown id answers `404` and an id that is
 
 The id then travels in the envelope of every message. A listener puts the id of the envelope in the logging context while it handles the message. So one id connects a request, its messages and its log lines.
 
+### OpenAPI description
+
+`GET /v3/api-docs` serves the OpenAPI description of order-service as JSON. It comes from springdoc 3.2.0 ([ADR-005](adr/ADR-005-scope-and-platform.md)). The artifact is `springdoc-openapi-starter-webmvc-api`: the description only, there is no Swagger UI.
+
+The annotations on `OrderController` describe each operation, its parameters and its answers. The errors are `application/problem+json` with the schema `ProblemDetail`. The answers `405`, `415` and `500` are the same `ProblemDetail` and are not listed for each operation.
+
+The filter reads `X-Correlation-Id`, not the controller. So `OpenApiConfiguration` adds it to every operation as an optional header and to every response as a response header.
+
+Two settings keep the description exact:
+
+- `springdoc.swagger-ui.enabled` is `false`.
+- `springdoc.override-with-generic-response` is `false`, so the answers come only from the annotations.
+
+The actuator still exposes only `health`.
+
 ## Saga
 
 `OrderSaga` is the only `OrderEventHandler` ([ADR-002](adr/ADR-002-orchestrated-saga.md)). It runs inside the transaction of `InboxProcessor`, so the order change, the command in the outbox and the inbox row commit together or not at all. It finds the order by the order id of the payload.

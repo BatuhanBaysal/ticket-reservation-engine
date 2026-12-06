@@ -9,6 +9,7 @@ Rules every module follows. A rule is **Planned** until the first module applies
 - REST rules of order-service: [ADR-007](adr/ADR-007-order-api.md).
 - A `500` response has no internal details. The exception goes to the log with its stack trace.
 - Code that puts a value in the logging context removes it in a `finally` block.
+- Every endpoint is described for OpenAPI: its headers, its body and every answer. The test of `/v3/api-docs` lists the paths, so a new endpoint fails it until it is described.
 - Config profiles: `local`, `test`. Secrets come from environment variables.
 - Actuator health endpoints. OpenAPI through springdoc 3.2.0, the version built on Boot 4.1 ([ADR-005](adr/ADR-005-scope-and-platform.md)). A newer springdoc line needs a newer Boot line.
 - One multi-stage Dockerfile per service.
