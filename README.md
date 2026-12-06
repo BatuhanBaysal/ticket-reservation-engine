@@ -156,6 +156,8 @@ Health endpoints:
 - inventory-service: `http://localhost:8082/actuator/health`
 - payment-service: `http://localhost:8083/actuator/health`
 
+The OpenAPI description of order-service is JSON: `http://localhost:8081/v3/api-docs`. There is no Swagger UI.
+
 ### Stop
 
 ```bash
