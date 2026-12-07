@@ -6,17 +6,17 @@ A backend for reserving event seats. The goal is that each seat is sold at most 
 
 Stack: Java 21, Spring Boot 4.1, Apache Kafka, PostgreSQL, Redis.
 
-> **Status:** `v0.3.0` in progress, `v0.2.0` released. What exists is listed in the [changelog](CHANGELOG.md). Everything below labeled **Planned** is not built.
+> **Status:** `v0.3.0` released. What exists is listed in the [changelog](CHANGELOG.md). Next: `v0.4.0`, payment and the remaining saga steps. Everything below labeled **Planned** is not built.
 
 ---
 
 ## What this project proves
 
 - **One holder per seat under contention.** One conditional SQL UPDATE decides. Redis only rejects losers early ([ADR-001](docs/adr/ADR-001-seat-hold.md)). Test: 100 concurrent holds give 1 holder, with and without Redis. Numbers: [Measured results](#measured-results).
-- **One order per `Idempotency-Key`** (Planned). A unique key on the order. Test: the same key twice gives 1 order.
+- **One order per `Idempotency-Key`.** A unique key on the order decides ([ADR-007](docs/adr/ADR-007-order-api.md)). Test: 20 concurrent requests with the same key give 1 order. Numbers: [Measured results](#measured-results).
 - **One charge per payment request** (Planned). A unique `payment_request_id` and a stored result ([ADR-004](docs/adr/ADR-004-payment-timeout.md)). Test: a lost response gives 1 charge.
-- **No lost or duplicate side effects** (Planned). Transactional outbox and an inbox table ([ADR-003](docs/adr/ADR-003-outbox-and-inbox.md)). Test: the same message twice gives 1 effect.
-- **Every failure ends in a clean state** (Planned). Orchestrated saga with compensation ([ADR-002](docs/adr/ADR-002-orchestrated-saga.md)). Test: the happy path and 4 compensation paths.
+- **No lost or duplicate side effects** (`payment-service` is **Planned**). Transactional outbox and an inbox table in `inventory-service` and `order-service` ([ADR-003](docs/adr/ADR-003-outbox-and-inbox.md)). Test: the same message twice gives 1 effect.
+- **Every failure ends in a clean state** (partly built). Orchestrated saga with compensation ([ADR-002](docs/adr/ADR-002-orchestrated-saga.md)). Built: the happy path and 2 cancellations. **Planned:** the 4 compensation paths.
 
 Full test list: [ENGINEERING_STANDARDS.md](docs/ENGINEERING_STANDARDS.md).
 
@@ -59,7 +59,7 @@ Details, state machines and data model: [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | `v0.0.1`  | Foundation: parent POM, docs, ADRs, CI, local infrastructure (Docker Compose), service skeletons           |   ✅    |
 | `v0.1.0`  | Event and command contracts, serialization tests                                                           |   ✅    |
 | `v0.2.0`  | Seat hold, confirm, release, expiry. Concurrency tests                                                     |   ✅    |
-| `v0.3.0`  | Order API, idempotency key, saga (happy path and two cancellations), Kafka command handling, outbox, inbox |   🚧   |
+| `v0.3.0`  | Order API, idempotency key, saga (happy path and two cancellations), Kafka command handling, outbox, inbox |   ✅    |
 | `v0.4.0`  | Idempotent payment, simulator modes, remaining saga steps, compensation tests                              |   ⏳    |
 | `v0.5.0`  | `api-gateway`: routing, rate limit, internal secret                                                        |   ⏳    |
 | `v0.6.0`  | Micrometer metrics, load test, `docs/BENCHMARKS.md`                                                        |   ⏳    |
@@ -71,15 +71,19 @@ Details, state machines and data model: [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Measured results
 
-Measured by the tests of `inventory-service` with `mvn clean verify`. Each concurrency test runs 20 rounds on new seats.
+Measured by the tests with `mvn clean verify`. Each concurrency test runs 20 rounds on new data.
 
-| Measurement                                    | Result                                      |
-|:-----------------------------------------------|:--------------------------------------------|
-| 100 concurrent holds, one seat, Redis gate on  | 1 holder, 99 rejected, 1 database update    |
-| 100 concurrent holds, one seat, Redis gate off | 1 holder, 99 rejected, 100 database updates |
-| Confirm and expiry at the same moment          | 1 winner in each of 200 rounds              |
-| Tests passing                                  | 364                                         |
-| Hold latency p95, gate on vs off               | Planned for `v0.6.0`                        |
+| Measurement                                      | Result                                       |
+|:-------------------------------------------------|:---------------------------------------------|
+| 100 concurrent holds, one seat, Redis gate on    | 1 holder, 99 rejected, 1 database update     |
+| 100 concurrent holds, one seat, Redis gate off   | 1 holder, 99 rejected, 100 database updates  |
+| Confirm and expiry at the same moment            | 1 winner in each of 200 rounds               |
+| 20 requests, same `Idempotency-Key`, same moment | 1 order and 1 command in each of 20 rounds   |
+| Same message twice, also at the same moment      | 1 effect, 1 event, 1 inbox row               |
+| Order flow through a real broker                 | `CONFIRMED` and 2 cancellations, as expected |
+| Broker paused, then running again                | Row stays unpublished, then it is published  |
+| Tests passing                                    | 1169                                         |
+| Hold latency p95, gate on vs off                 | Planned for `v0.6.0`                         |
 
 ---
 
@@ -101,6 +105,7 @@ Measured by the tests of `inventory-service` with `mvn clean verify`. Each concu
 ## Known limitations
 
 - No authentication. The customer id is a request header and anyone with an order id can read the order ([ADR-007](docs/adr/ADR-007-order-api.md)).
+- The saga builds the happy path and two cancellations. `SeatConfirmFailed`, `SeatHoldExpired` and `PaymentCancelled` go to a dead-letter topic until `v0.4.0`. An order whose hold expires stays `AWAITING_PAYMENT`.
 - Dead-letter topics have no reader and there is no replay. The inbox is not cleaned up ([ADR-008](docs/adr/ADR-008-messaging-infrastructure.md)).
 - `payment-service` is a simulator. There is no real payment provider and no reconciliation job.
 - One Kafka broker, one Redis, one PostgreSQL container with three databases. No failover.
@@ -157,6 +162,39 @@ Health endpoints:
 - payment-service: `http://localhost:8083/actuator/health`
 
 The OpenAPI description of order-service is JSON: `http://localhost:8081/v3/api-docs`. There is no Swagger UI.
+
+### Try it
+
+Start the infrastructure, `inventory-service` and `order-service` as above. The `local` profile of `inventory-service` creates the event `evt-demo` with the seats `A-1` to `A-20`.
+
+Create an order:
+
+```bash
+curl -i -X POST http://localhost:8081/orders \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: demo-1" \
+  -H "X-Customer-Id: customer-1" \
+  -d '{"eventId":"evt-demo","seatId":"A-1"}'
+```
+
+The answer is `202` with the order id and a `Location` header. Read the order:
+
+```bash
+curl -i http://localhost:8081/orders/<orderId>
+```
+
+After a few seconds the status is `AWAITING_PAYMENT` with the amount `49.9000`. The seat is held:
+
+```bash
+docker compose --env-file .env \
+  -f infra/docker-compose.yml exec postgres \
+  psql -U ticket -d inventory_db \
+  -c "SELECT seat_id, status FROM seat_inventory WHERE status <> 'AVAILABLE'"
+```
+
+The order stops here, because `payment-service` does not read `payment.commands` yet. Send the first request again with the same `Idempotency-Key`: the answer has the same order id and no second order exists.
+
+To start again, stop the services and delete the data with `down -v` (see Stop).
 
 ### Stop
 

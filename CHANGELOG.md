@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ---
 
 ## [Unreleased]
+
+---
+
+## [0.3.0] - 2026-12-07
 ### Added
 - `docs/adr/ADR-007-order-api.md`: the order API with the `Idempotency-Key`, the answers and the errors
 - `docs/adr/ADR-008-messaging-infrastructure.md`: the outbox, the inbox, the consumers, the topics and the correlation id
@@ -24,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Correlation id filter in `order-service`: it takes a valid `X-Correlation-Id` or creates one, puts it in the logging context, sets it in the response header and removes it after the request. `POST /orders` uses it for `HoldSeatCommand`
 - Sample seats for the `local` profile of `inventory-service`: the event `evt-demo` with the seats `A-1` to `A-20`, created once by a Liquibase changeset with the context `local`. The default profile and the `test` profile create none
 - OpenAPI description of `order-service` at `/v3/api-docs` (springdoc 3.2.0, no Swagger UI): both endpoints with their headers, bodies and answers. The errors are described as `ProblemDetail` and every response has the `X-Correlation-Id` header
+- Order flow test of `order-service` with PostgreSQL and a real Kafka broker. A test consumer plays `inventory-service` and `payment-service`: the orders end `CONFIRMED`, `CANCELLED(SEAT_UNAVAILABLE)` and `CANCELLED(PAYMENT_DECLINED)`, or stay `AWAITING_PAYMENT`. The same request twice and every event twice have one effect
+- "Try it" part of the README: create an order, read it and see the held seat
 
 ### Changed
 - ADR-005 and the engineering standards record the springdoc check: version 3.2.0 is built on Spring Boot 4.1. The project stays on Spring Boot 4.1.x
@@ -32,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Known limitations of the README: reading an order is not authorized, dead-letter topics have no reader and the inbox is not cleaned up
 - Seat hold, confirm and release are split into steps that run inside the transaction of a caller and a helper for the attempts. The behavior does not change
 - Known limitations of the README: seats come from the sample data of the `local` profile or from SQL
+- README: the guarantees, the Measured results and the Known limitations show the state of `v0.3.0`
+- Architecture document and engineering standards: the status line, the flow test and required test 10 in two parts
 
 ---
 
@@ -77,7 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `inventory-service` skeleton: Spring Boot application with PostgreSQL, Redis, a Liquibase baseline, a health endpoint, a Dockerfile and a Testcontainers smoke test
 - `order-service` and `payment-service` skeletons: Spring Boot applications with PostgreSQL, Kafka producer and consumer settings, a Liquibase baseline, a health endpoint, Dockerfiles and Testcontainers smoke tests
 
-[Unreleased]: https://github.com/BatuhanBaysal/ticket-reservation-engine/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/BatuhanBaysal/ticket-reservation-engine/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/BatuhanBaysal/ticket-reservation-engine/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/BatuhanBaysal/ticket-reservation-engine/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/BatuhanBaysal/ticket-reservation-engine/compare/v0.0.1...v0.1.0
 [0.0.1]: https://github.com/BatuhanBaysal/ticket-reservation-engine/releases/tag/v0.0.1
