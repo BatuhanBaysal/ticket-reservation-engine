@@ -53,7 +53,7 @@ Rules every module follows. A rule is **Planned** until the first module applies
 7. Outbox, broker down and then up: message published after recovery (v0.3.0).
 8. `LOST_RESPONSE` payment: order `CONFIRMED`, 1 charge (v0.4.0).
 9. No payment reply on 3 attempts: `CANCELLED(PAYMENT_UNRESOLVED)`, no charge remains (v0.4.0).
-10. Saga, happy path and 4 compensation paths: final order and seat states match ARCHITECTURE.md (v0.4.0).
+10. Saga, happy path and 4 compensation paths: final order and seat states match ARCHITECTURE.md (v0.3.0: the happy path and 2 cancellations, v0.4.0: the 4 compensation paths).
 11. Serialization of each message type: round trip equals original (v0.1.0).
 12. One API flow through the gateway: order `CONFIRMED` (v0.5.0).
 
@@ -64,6 +64,7 @@ Rules every module follows. A rule is **Planned** until the first module applies
 - A repeat test sends the same request twice, in sequence and at the same moment, and checks that the state and the version changed once.
 - A handler test sends the same message twice, with the same message id, in sequence and at the same moment. It checks one effect, one event and one inbox row.
 - A test that proves a gate or a cache counts the calls that reach the database.
+- A flow test through a real broker plays the services that do not exist yet with a test consumer. The test consumer reads and writes messages with `MessageCodec` only, so the test also proves the contract.
 - A test of a broker outage pauses the Kafka container with Docker, so its port does not change. A test that needs Kafka has its own container and its own context.
 - JaCoCo reports coverage. There is no percentage gate. The tests above are the quality bar.
 

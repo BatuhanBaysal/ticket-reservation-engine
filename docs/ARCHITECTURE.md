@@ -1,6 +1,6 @@
 # Architecture
 
-Status: the message contracts, the seat table and the seat rules describe code that exists. Everything else is **Planned**, except where a decision record is linked.
+Status: the message contracts, the seat table and rules, the order table, the outbox, the inbox, the order API and the saga steps 1, 2, 2a, 3, 3a and 4 describe code that exists. Everything else is **Planned**, except where a decision record is linked.
 
 ## Services
 
@@ -375,7 +375,7 @@ After the database step, the gate deletes the Redis key of the order, only when 
 
 Hold, confirm and release are safe to repeat. A second request of the same order returns the same result and changes nothing, also when both requests arrive at the same moment. The seat version goes up once per change, not once per request.
 
-**Planned:** the inbox that drops a repeated message before it reaches these operations comes with the Kafka command handling in `v0.3.0` ([ADR-003](adr/ADR-003-outbox-and-inbox.md)).
+The inbox drops a repeated message before it reaches these operations (see Command handler, [ADR-003](adr/ADR-003-outbox-and-inbox.md)).
 
 ### Concurrent changes
 
@@ -632,6 +632,20 @@ Two cases are errors and the record goes to the dead-letter topic without retrie
 Both roll back the transaction, so no inbox row stays.
 
 **Planned** for `v0.4.0`: `SeatConfirmFailed`, `SeatHoldExpired` and `PaymentCancelled`, the rule for a late `PaymentCompleted` and the payment deadline job. Until then the three events go to the dead-letter topic and a late `PaymentCompleted` is ignored.
+
+### Flow test
+
+`OrderFlowKafkaTest` runs order-service with PostgreSQL and a real Kafka broker. The other services are not in this test. A test consumer reads `inventory.commands` and `payment.commands` with `MessageCodec` and answers like them. The seat id chooses the answers:
+
+| Seat id      | Answers of the test consumer                    |
+|:-------------|:------------------------------------------------|
+| any other    | `SeatHeld`, `PaymentCompleted`, `SeatConfirmed` |
+| `TAKEN`      | `SeatHoldRejected(SEAT_UNAVAILABLE)`            |
+| `DECLINED`   | `SeatHeld`, `PaymentDeclined`                   |
+| `NO_PAYMENT` | `SeatHeld`, no answer to the payment            |
+| `DUPLICATED` | every answer twice, with the same message id    |
+
+The orders end `CONFIRMED`, `CANCELLED(SEAT_UNAVAILABLE)` and `CANCELLED(PAYMENT_DECLINED)`, or stay `AWAITING_PAYMENT`. With every event twice an order still writes one command for each step. The same `Idempotency-Key` twice sends one `HoldSeatCommand`. This is a part of required test 10. **Planned:** the 4 compensation paths, in `v0.4.0`.
 
 ## Decision records
 
