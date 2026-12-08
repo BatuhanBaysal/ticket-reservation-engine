@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ---
 
 ## [Unreleased]
+### Added
+- Payment table `payment` in `payment-service` with a constraint for every payment state and a unique `payment_request_id`, and the `Payment` entity that allows only the legal state changes
+
+### Changed
+- ADR-004 records the column `version` and the amount rule of a cancelled payment
+- The Maven version of all modules is `0.4.0-SNAPSHOT`
+- README: `v0.4.0` is in progress
 
 ---
 
