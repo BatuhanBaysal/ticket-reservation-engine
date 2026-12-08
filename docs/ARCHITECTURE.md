@@ -1,6 +1,6 @@
 # Architecture
 
-Status: the message contracts, the seat table and rules, the order table, the outbox, the inbox, the order API and the saga steps 1, 2, 2a, 3, 3a and 4 describe code that exists. Everything else is **Planned**, except where a decision record is linked.
+Status: the message contracts, the seat table and rules, the order table, the payment table, the outbox, the inbox, the order API and the saga steps 1, 2, 2a, 3, 3a and 4 describe code that exists. Everything else is **Planned**, except where a decision record is linked.
 
 ## Services
 
@@ -151,7 +151,7 @@ Money columns use `NUMERIC(19, 4)` and `BigDecimal` in code. Timestamps are `tim
 
 ### Overview
 
-`SEAT_INVENTORY`, `OUTBOX_EVENT` and `PROCESSED_MESSAGE` exist in `inventory_db`. `ORDERS`, `OUTBOX_EVENT` and `PROCESSED_MESSAGE` exist in `order_db`. The other tables are **Planned**.
+`SEAT_INVENTORY`, `OUTBOX_EVENT` and `PROCESSED_MESSAGE` exist in `inventory_db`. `ORDERS`, `OUTBOX_EVENT` and `PROCESSED_MESSAGE` exist in `order_db`. `PAYMENT` exists in `payment_db`. The other tables are **Planned**.
 
 ```mermaid
 erDiagram
@@ -178,12 +178,15 @@ erDiagram
         numeric price
         bigint version
     }
-    PAYMENT {
+        PAYMENT {
         uuid id PK
         uuid payment_request_id UK
         uuid order_id
         numeric amount
         text status
+        timestamptz created_at
+        timestamptz updated_at
+        bigint version
     }
         OUTBOX_EVENT {
         uuid id PK
@@ -200,7 +203,7 @@ erDiagram
     }
 ```
 
-`OUTBOX_EVENT` and `PROCESSED_MESSAGE` exist in each of the three databases. The three databases are separate. The diagram shows them together for reading only.
+`OUTBOX_EVENT` and `PROCESSED_MESSAGE` exist in `inventory_db` and `order_db`. In `payment_db` they are **Planned** for `v0.4.0`. The three databases are separate. The diagram shows them together for reading only.
 
 ### Indexes
 
@@ -312,6 +315,41 @@ The entity `Order` allows only the changes of the order state machine above:
 | `cancel(reason)`             | `PENDING`, `AWAITING_PAYMENT`     | `CANCELLED`        |
 
 Any other change throws `IllegalStateException` and leaves the order unchanged. `awaitPayment` stores the amount and the payment deadline and sets the attempts to 1. `CONFIRMED` and `CANCELLED` are final.
+
+### Payment table
+
+`payment` in `payment_db`, created by the Liquibase changeset `001-payment` ([ADR-004](adr/ADR-004-payment-timeout.md)).
+
+| Column               | Type            | Rule                         |
+|:---------------------|:----------------|:-----------------------------|
+| `id`                 | `uuid`          | primary key                  |
+| `payment_request_id` | `uuid`          | not null, unique             |
+| `order_id`           | `uuid`          | not null                     |
+| `amount`             | `numeric(19,4)` | see below                    |
+| `status`             | `varchar(16)`   | one of the four statuses     |
+| `created_at`         | `timestamptz`   | not null                     |
+| `updated_at`         | `timestamptz`   | not null                     |
+| `version`            | `bigint`        | optimistic lock, starts at 0 |
+
+In the saga the payment request id equals the order id, but the table does not require it. One check constraint ties the amount to the status, so the database cannot hold an invalid state:
+
+| Status      | `amount`                                         |
+|:------------|:-------------------------------------------------|
+| `CHARGED`   | greater than zero                                |
+| `DECLINED`  | greater than zero                                |
+| `REFUNDED`  | greater than zero                                |
+| `CANCELLED` | none, a cancel can arrive before any charge      |
+
+The entity `Payment` allows only these changes:
+
+| Method           | From      | To          |
+|:-----------------|:----------|:------------|
+| `charged(...)`   | new       | `CHARGED`   |
+| `declined(...)`  | new       | `DECLINED`  |
+| `cancelled(...)` | new       | `CANCELLED` |
+| `refund(time)`   | `CHARGED` | `REFUNDED`  |
+
+Any other change throws `IllegalStateException` and leaves the payment unchanged. `DECLINED`, `REFUNDED` and `CANCELLED` are final. A creation sets `created_at` and `updated_at`, and a change sets `updated_at`, from the instant that the caller passes. **Planned:** the handlers that create and change payments, in `v0.4.0`.
 
 ## Seat rules
 
