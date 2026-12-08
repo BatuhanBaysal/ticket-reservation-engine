@@ -1,0 +1,62 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-payment
+      author: batuhan
+      changes:
+        - createTable:
+            tableName: payment
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_payment
+                    nullable: false
+              - column:
+                  name: payment_request_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: order_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: amount
+                  type: numeric(19,4)
+              - column:
+                  name: status
+                  type: varchar(16)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  defaultValueComputed: clock_timestamp()
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp with time zone
+                  defaultValueComputed: clock_timestamp()
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: payment
+            columnNames: payment_request_id
+            constraintName: uq_payment_payment_request_id
+        - sql:
+            sql: ALTER TABLE payment ADD CONSTRAINT ck_payment_status CHECK (status IN ('CHARGED', 'DECLINED', 'REFUNDED', 'CANCELLED'))
+        - sql:
+            sql: |
+              ALTER TABLE payment ADD CONSTRAINT ck_payment_amount CHECK (
+                (status = 'CANCELLED' AND amount IS NULL)
+                OR (status IN ('CHARGED', 'DECLINED', 'REFUNDED') AND amount IS NOT NULL AND amount > 0))
