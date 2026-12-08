@@ -8,9 +8,9 @@ When no payment reply arrives, the charge may or may not have happened. Treating
 
 ## Decision
 
-**payment-service stores every request.** Table `payment`: `id`, `payment_request_id` (`UNIQUE`), `order_id`, `amount` (`NUMERIC(19, 4)`), `status`, `created_at`, `updated_at`.
+**payment-service stores every request.** Table `payment`: `id`, `payment_request_id` (`UNIQUE`), `order_id`, `amount` (`NUMERIC(19, 4)`), `status`, `created_at`, `updated_at` and `version` (optimistic lock).
 
-Statuses: `CHARGED`, `DECLINED`, `REFUNDED`, `CANCELLED`.
+Statuses: `CHARGED`, `DECLINED`, `REFUNDED`, `CANCELLED`. `CHARGED`, `DECLINED` and `REFUNDED` have an amount greater than zero. `CANCELLED` has none, because a cancel can arrive before any charge.
 
 **Same request, same result.** A repeated `ProcessPaymentCommand` with a known `payment_request_id` charges nothing. payment-service publishes the stored result again.
 
