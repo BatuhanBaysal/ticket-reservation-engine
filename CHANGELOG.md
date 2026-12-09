@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - OpenAPI description of `order-service` at `/v3/api-docs` (springdoc 3.2.0, no Swagger UI): both endpoints with their headers, bodies and answers. The errors are described as `ProblemDetail` and every response has the `X-Correlation-Id` header
 - Order flow test of `order-service` with PostgreSQL and a real Kafka broker. A test consumer plays `inventory-service` and `payment-service`: the orders end `CONFIRMED`, `CANCELLED(SEAT_UNAVAILABLE)` and `CANCELLED(PAYMENT_DECLINED)`, or stay `AWAITING_PAYMENT`. The same request twice and every event twice have one effect
 - "Try it" part of the README: create an order, read it and see the held seat
+- Outbox table, writer, poller and cleanup in `payment-service`, the same design as in the other services. The service sends to `payment.events`
 
 ### Changed
 - ADR-005 and the engineering standards record the springdoc check: version 3.2.0 is built on Spring Boot 4.1. The project stays on Spring Boot 4.1.x
