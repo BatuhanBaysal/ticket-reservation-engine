@@ -9,14 +9,23 @@ spring:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
       acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
       properties:
         enable.idempotence: true
+        max.block.ms: 5000
+        request.timeout.ms: 10000
+        delivery.timeout.ms: 15000
     consumer:
       group-id: payment-service
       enable-auto-commit: false
       auto-offset-reset: earliest
     listener:
       ack-mode: manual
+  task:
+    scheduling:
+      pool:
+        size: 3
   jpa:
     open-in-view: false
     hibernate:
@@ -35,3 +44,14 @@ management:
   endpoint:
     health:
       show-details: never
+
+payment:
+  outbox:
+    poller:
+      enabled: true
+      interval: 500ms
+      send-timeout: 10s
+    cleanup:
+      enabled: true
+      interval: 1h
+      retention: 7d
