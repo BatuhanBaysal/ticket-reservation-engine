@@ -20,8 +20,10 @@ spring:
       group-id: payment-service
       enable-auto-commit: false
       auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     listener:
-      ack-mode: manual
+      ack-mode: manual_immediate
   task:
     scheduling:
       pool:
@@ -45,6 +47,10 @@ management:
     health:
       show-details: never
 
+logging:
+  pattern:
+    level: "%5p [%X{correlationId:-}]"
+
 payment:
   outbox:
     poller:
@@ -55,3 +61,6 @@ payment:
       enabled: true
       interval: 1h
       retention: 7d
+  consumer:
+    enabled: true
+    retry-interval: 1s
