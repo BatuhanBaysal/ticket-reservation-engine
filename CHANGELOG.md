@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Added
 - Payment table `payment` in `payment-service` with a constraint for every payment state and a unique `payment_request_id`, and the `Payment` entity that allows only the legal state changes
+- Inbox table `processed_message`, `InboxProcessor` and the Kafka consumer of `payment-service`: a command on `payment.commands` reaches a handler once per message id, a version conflict and a unique key conflict are retried up to 3 times, and a failing message goes to `payment.commands.dlt`. Until the payment handler exists a handler only logs the messages
 
 ### Changed
 - ADR-004 records the column `version` and the amount rule of a cancelled payment
