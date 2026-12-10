@@ -17,6 +17,16 @@ class KafkaTopicsConfiguration {
         return topic(Topics.PAYMENT_EVENTS);
     }
 
+    @Bean
+    NewTopic paymentCommandsTopic() {
+        return topic(Topics.PAYMENT_COMMANDS);
+    }
+
+    @Bean
+    NewTopic paymentCommandsDeadLetterTopic() {
+        return topic(DeadLetterTopics.of(Topics.PAYMENT_COMMANDS));
+    }
+
     private static NewTopic topic(String name) {
         return TopicBuilder.name(name).partitions(PARTITIONS).replicas(REPLICAS).build();
     }
