@@ -151,7 +151,7 @@ Money columns use `NUMERIC(19, 4)` and `BigDecimal` in code. Timestamps are `tim
 
 ### Overview
 
-`SEAT_INVENTORY`, `OUTBOX_EVENT` and `PROCESSED_MESSAGE` exist in `inventory_db`. `ORDERS`, `OUTBOX_EVENT` and `PROCESSED_MESSAGE` exist in `order_db`. `PAYMENT` and `OUTBOX_EVENT` exist in `payment_db`. The other tables are **Planned**.
+`SEAT_INVENTORY`, `OUTBOX_EVENT` and `PROCESSED_MESSAGE` exist in `inventory_db`. `ORDERS`, `OUTBOX_EVENT` and `PROCESSED_MESSAGE` exist in `order_db`. `PAYMENT`, `OUTBOX_EVENT` and `PROCESSED_MESSAGE` exist in `payment_db`.
 
 ```mermaid
 erDiagram
@@ -203,7 +203,7 @@ erDiagram
     }
 ```
 
-`OUTBOX_EVENT` exists in all three databases. `PROCESSED_MESSAGE` exists in `inventory_db` and `order_db`, and is **Planned** for `payment_db` in `v0.4.0`. The three databases are separate. The diagram shows them together for reading only.
+`OUTBOX_EVENT` and `PROCESSED_MESSAGE` exist in all three databases. The three databases are separate. The diagram shows them together for reading only.
 
 ### Indexes
 
@@ -267,7 +267,7 @@ Liquibase runs a changeset with a context also when the run has no context at al
 
 ### Inbox table
 
-`processed_message` in `inventory_db` and in `order_db`, created by the changeset `003-processed-message` of each service ([ADR-003](adr/ADR-003-outbox-and-inbox.md)). payment-service gets the same table when it gets an inbox.
+`processed_message` in `inventory_db`, `order_db` and `payment_db`, created by the changeset `003-processed-message` of each service ([ADR-003](adr/ADR-003-outbox-and-inbox.md)).
 
 | Column         | Type           | Rule                          |
 |:---------------|:---------------|:------------------------------|
@@ -684,6 +684,31 @@ Both roll back the transaction, so no inbox row stays.
 | `DUPLICATED` | every answer twice, with the same message id    |
 
 The orders end `CONFIRMED`, `CANCELLED(SEAT_UNAVAILABLE)` and `CANCELLED(PAYMENT_DECLINED)`, or stay `AWAITING_PAYMENT`. With every event twice an order still writes one command for each step. The same `Idempotency-Key` twice sends one `HoldSeatCommand`. This is a part of required test 10. **Planned:** the 4 compensation paths, in `v0.4.0`.
+
+## Payment consumer
+
+payment-service reads the commands of order-service from `payment.commands` ([ADR-008](adr/ADR-008-messaging-infrastructure.md)). **Planned:** the handlers of `ProcessPaymentCommand` and `CancelPaymentCommand`, in `v0.4.0`. Until then `LoggingPaymentCommandHandler` only logs each message.
+
+`PaymentCommandListener` reads the topic in the group `payment-service` and calls `InboxProcessor`. Each attempt is one transaction with the inbox insert and a call to the `PaymentCommandHandler`. A message whose id is already in the inbox is a repeat and skips the handler.
+
+Two transactions can conflict on one payment: on its version, or on the unique `payment_request_id` when two commands with the same key arrive together. In both cases the whole attempt rolls back, the inbox row included, and a new attempt starts, at most 3 times. The new attempt finds the stored payment. Then `PaymentConflictException` goes to the error handling. A violation of any other constraint is not retried.
+
+The offset is committed by hand after the transaction, also for a repeated message. A failing message does not block the others:
+
+| Failure                                                              | Result                              |
+|:---------------------------------------------------------------------|:------------------------------------|
+| The handler fails, for example a database error                      | 3 retries, 1 s apart, then `.dlt`   |
+| Unknown type, invalid message, unsupported payload                   | `.dlt` at once, no retry            |
+| The record has no value                                              | `.dlt` at once, no retry            |
+
+A record in `payment.commands.dlt` keeps its key and its partition, and its offset is committed at once. While the handler runs, the correlation id of the envelope is in the logging context and in every log line.
+
+| Setting                           | Default | Meaning                            |
+|:----------------------------------|:--------|:-----------------------------------|
+| `payment.consumer.enabled`        | `true`  | Start the listener                 |
+| `payment.consumer.retry-interval` | `1s`    | Wait between two tries of a record |
+
+The service declares `payment.commands` and `payment.commands.dlt`, and `payment.events`, each with 3 partitions. The `test` profile turns the listener off.
 
 ## Decision records
 
