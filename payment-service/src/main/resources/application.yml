@@ -52,6 +52,8 @@ logging:
     level: "%5p [%X{correlationId:-}]"
 
 payment:
+  simulator:
+    mode: ${PAYMENT_SIMULATOR_MODE:SUCCESS}
   outbox:
     poller:
       enabled: true
