@@ -12,7 +12,15 @@ When no payment reply arrives, the charge may or may not have happened. Treating
 
 Statuses: `CHARGED`, `DECLINED`, `REFUNDED`, `CANCELLED`. `CHARGED`, `DECLINED` and `REFUNDED` have an amount greater than zero. `CANCELLED` has none, because a cancel can arrive before any charge.
 
-**Same request, same result.** A repeated `ProcessPaymentCommand` with a known `payment_request_id` charges nothing. payment-service publishes the stored result again.
+**Same request, same result.** A repeated `ProcessPaymentCommand` with a known `payment_request_id` charges nothing, whatever the amount of the repeated command. payment-service publishes the stored result again:
+
+| Stored status           | Event                                         |
+|:------------------------|:----------------------------------------------|
+| `CHARGED`               | `PaymentCompleted`                            |
+| `DECLINED`              | `PaymentDeclined`, reason `CARD_DECLINED`     |
+| `REFUNDED`, `CANCELLED` | `PaymentDeclined`, reason `REQUEST_CANCELLED` |
+
+The request is closed after a refund or a cancel, so a charge with this key is rejected.
 
 **order-service retries with the same key.**
 - When an order becomes `AWAITING_PAYMENT`, it gets `payment_deadline = now() + 30 s`.
@@ -28,10 +36,13 @@ Statuses: `CHARGED`, `DECLINED`, `REFUNDED`, `CANCELLED`. `CHARGED`, `DECLINED` 
 | none                                | Record `CANCELLED`. A later charge with this key is rejected. |
 | `DECLINED`, `REFUNDED`, `CANCELLED` | No change.                                                    |
 
-**Simulator modes** (configuration, not a request field):
+**Simulator modes** (the setting `payment.simulator.mode`, not a request field):
 - `SUCCESS`: charge and reply.
 - `DECLINE`: record `DECLINED` and reply.
 - `LOST_RESPONSE`: record `CHARGED`, do not reply on the first attempt. Reply on the next attempt with the stored result.
+- `NO_REPLY`: record `CHARGED` and never reply, also not to a repeated command. It gives the case of no reply on any attempt.
+
+The stored result wins over the mode: a known key is answered from the stored status.
 
 ## Consequences
 
