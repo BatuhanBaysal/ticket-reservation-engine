@@ -11,11 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Payment table `payment` in `payment-service` with a constraint for every payment state and a unique `payment_request_id`, and the `Payment` entity that allows only the legal state changes
 - Inbox table `processed_message`, `InboxProcessor` and the Kafka consumer of `payment-service`: a command on `payment.commands` reaches a handler once per message id, a version conflict and a unique key conflict are retried up to 3 times, and a failing message goes to `payment.commands.dlt`. Until the payment handler exists a handler only logs the messages
+- Idempotent payment in `payment-service`: `PaymentHandler` charges a new `payment_request_id` once and publishes the stored result again for a known one, in one transaction with the inbox row and the outbox row. The setting `payment.simulator.mode` (`SUCCESS`, `DECLINE`, `LOST_RESPONSE`, `NO_REPLY`) chooses the result of a new request
 
 ### Changed
 - ADR-004 records the column `version` and the amount rule of a cancelled payment
 - The Maven version of all modules is `0.4.0-SNAPSHOT`
 - README: `v0.4.0` is in progress
+- ADR-004 records the mode `NO_REPLY`, the answer for each stored status and the two reason codes
 
 ---
 

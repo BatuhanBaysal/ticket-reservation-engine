@@ -349,7 +349,7 @@ The entity `Payment` allows only these changes:
 | `cancelled(...)` | new       | `CANCELLED` |
 | `refund(time)`   | `CHARGED` | `REFUNDED`  |
 
-Any other change throws `IllegalStateException` and leaves the payment unchanged. `DECLINED`, `REFUNDED` and `CANCELLED` are final. A creation sets `created_at` and `updated_at`, and a change sets `updated_at`, from the instant that the caller passes. **Planned:** the handlers that create and change payments, in `v0.4.0`.
+Any other change throws `IllegalStateException` and leaves the payment unchanged. `DECLINED`, `REFUNDED` and `CANCELLED` are final. A creation sets `created_at` and `updated_at`, and a change sets `updated_at`, from the instant that the caller passes. `PaymentHandler` creates payments (see Payment handler). **Planned:** the handler that refunds a payment, in `v0.4.0`.
 
 ## Seat rules
 
@@ -687,7 +687,7 @@ The orders end `CONFIRMED`, `CANCELLED(SEAT_UNAVAILABLE)` and `CANCELLED(PAYMENT
 
 ## Payment consumer
 
-payment-service reads the commands of order-service from `payment.commands` ([ADR-008](adr/ADR-008-messaging-infrastructure.md)). **Planned:** the handlers of `ProcessPaymentCommand` and `CancelPaymentCommand`, in `v0.4.0`. Until then `LoggingPaymentCommandHandler` only logs each message.
+payment-service reads the commands of order-service from `payment.commands` ([ADR-008](adr/ADR-008-messaging-infrastructure.md)). `PaymentHandler` handles `ProcessPaymentCommand` (see Payment handler). **Planned:** the handler of `CancelPaymentCommand`, in `v0.4.0`. Until then it goes to the dead-letter topic.
 
 `PaymentCommandListener` reads the topic in the group `payment-service` and calls `InboxProcessor`. Each attempt is one transaction with the inbox insert and a call to the `PaymentCommandHandler`. A message whose id is already in the inbox is a repeat and skips the handler.
 
@@ -709,6 +709,31 @@ A record in `payment.commands.dlt` keeps its key and its partition, and its offs
 | `payment.consumer.retry-interval` | `1s`    | Wait between two tries of a record |
 
 The service declares `payment.commands` and `payment.commands.dlt`, and `payment.events`, each with 3 partitions. The `test` profile turns the listener off.
+
+### Payment handler
+
+`PaymentHandler` handles `ProcessPaymentCommand` ([ADR-004](adr/ADR-004-payment-timeout.md)). Each attempt is one transaction: the inbox insert, the payment row and the outbox row. The events keep the correlation id of the command, use the order id as key and go to `payment.events`.
+
+A known `payment_request_id` charges nothing and publishes the stored result again:
+
+| Stored status           | Event                                         |
+|:------------------------|:----------------------------------------------|
+| `CHARGED`               | `PaymentCompleted`                            |
+| `DECLINED`              | `PaymentDeclined`, reason `CARD_DECLINED`     |
+| `REFUNDED`, `CANCELLED` | `PaymentDeclined`, reason `REQUEST_CANCELLED` |
+
+The amount of a repeated command is ignored. A new key follows the simulator mode:
+
+| Mode            | Payment    | Event              |
+|:----------------|:-----------|:-------------------|
+| `SUCCESS`       | `CHARGED`  | `PaymentCompleted` |
+| `DECLINE`       | `DECLINED` | `PaymentDeclined`  |
+| `LOST_RESPONSE` | `CHARGED`  | none               |
+| `NO_REPLY`      | `CHARGED`  | none               |
+
+With `LOST_RESPONSE` the next command with the same key publishes the stored result. With `NO_REPLY` no command publishes anything. The mode is the setting `payment.simulator.mode` (environment variable `PAYMENT_SIMULATOR_MODE`, default `SUCCESS`). An invalid value stops the start.
+
+Two commands with the same key at the same moment create one payment: the unique key decides, the loser rolls back and its new attempt finds the stored payment.
 
 ## Decision records
 
