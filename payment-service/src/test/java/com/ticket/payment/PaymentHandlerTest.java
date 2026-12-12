@@ -9,7 +9,6 @@ import com.ticket.events.MessageCodec;
 import com.ticket.events.MessageEnvelope;
 import com.ticket.events.MessageTypes;
 import com.ticket.events.Topics;
-import com.ticket.events.payment.CancelPaymentCommand;
 import com.ticket.events.payment.PaymentCompleted;
 import com.ticket.events.payment.PaymentDeclined;
 import com.ticket.events.payment.ProcessPaymentCommand;
@@ -341,17 +340,6 @@ class PaymentHandlerTest {
         assertThatThrownBy(() -> processor.process(message))
             .isInstanceOf(UnsupportedMessageException.class)
             .hasMessageContaining("PaymentCompleted");
-    }
-
-    @Test
-    void throwsForACancelPaymentCommandUntilItIsHandled() {
-        MessageEnvelope<CancelPaymentCommand> message = new MessageEnvelope<>(UUID.randomUUID(), CORRELATION_ID,
-            MessageTypes.CANCEL_PAYMENT_COMMAND, NOW, new CancelPaymentCommand(REQUEST_ID, ORDER_ID));
-        InboxProcessor processor = processorFor(SimulatorMode.SUCCESS);
-
-        assertThatThrownBy(() -> processor.process(message))
-            .isInstanceOf(UnsupportedMessageException.class)
-            .hasMessageContaining("CancelPaymentCommand");
     }
 
     @Test
