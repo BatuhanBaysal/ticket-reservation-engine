@@ -4,6 +4,8 @@ import com.ticket.events.MessageEnvelope;
 import com.ticket.events.MessageTypes;
 import com.ticket.events.Require;
 import com.ticket.events.Topics;
+import com.ticket.events.payment.CancelPaymentCommand;
+import com.ticket.events.payment.PaymentCancelled;
 import com.ticket.events.payment.PaymentCompleted;
 import com.ticket.events.payment.PaymentDeclined;
 import com.ticket.events.payment.ProcessPaymentCommand;
@@ -40,6 +42,7 @@ public class PaymentHandler implements PaymentCommandHandler {
         Require.notNull(envelope, "envelope");
         switch (envelope.payload()) {
             case ProcessPaymentCommand command -> process(envelope, command);
+            case CancelPaymentCommand command -> cancel(envelope, command);
             default -> throw new UnsupportedMessageException(envelope.type());
         }
     }
@@ -56,6 +59,32 @@ public class PaymentHandler implements PaymentCommandHandler {
         if (repliesToANewRequest()) {
             publish(envelope, payment);
         }
+    }
+
+    private void cancel(MessageEnvelope<?> envelope, CancelPaymentCommand command) {
+        Optional<Payment> stored = payments.findByPaymentRequestId(command.paymentRequestId());
+        String outcome = stored.isPresent() ? cancelStored(stored.get()) : recordCancel(command);
+        send(envelope, command.orderId(), MessageTypes.PAYMENT_CANCELLED,
+            new PaymentCancelled(command.paymentRequestId(), command.orderId(), outcome));
+    }
+
+    private String recordCancel(CancelPaymentCommand command) {
+        payments.saveAndFlush(Payment.cancelled(command.paymentRequestId(), command.orderId(), clock.instant()));
+        return PaymentCancelled.CANCELLED;
+    }
+
+    private String cancelStored(Payment payment) {
+        return switch (payment.getStatus()) {
+            case CHARGED -> refund(payment);
+            case REFUNDED -> PaymentCancelled.REFUNDED;
+            case DECLINED, CANCELLED -> PaymentCancelled.CANCELLED;
+        };
+    }
+
+    private String refund(Payment payment) {
+        payment.refund(clock.instant());
+        payments.saveAndFlush(payment);
+        return PaymentCancelled.REFUNDED;
     }
 
     private Payment newPayment(ProcessPaymentCommand command) {
