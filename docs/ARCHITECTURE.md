@@ -349,7 +349,7 @@ The entity `Payment` allows only these changes:
 | `cancelled(...)` | new       | `CANCELLED` |
 | `refund(time)`   | `CHARGED` | `REFUNDED`  |
 
-Any other change throws `IllegalStateException` and leaves the payment unchanged. `DECLINED`, `REFUNDED` and `CANCELLED` are final. A creation sets `created_at` and `updated_at`, and a change sets `updated_at`, from the instant that the caller passes. `PaymentHandler` creates payments (see Payment handler). **Planned:** the handler that refunds a payment, in `v0.4.0`.
+Any other change throws `IllegalStateException` and leaves the payment unchanged. `DECLINED`, `REFUNDED` and `CANCELLED` are final. A creation sets `created_at` and `updated_at`, and a change sets `updated_at`, from the instant that the caller passes. `PaymentHandler` creates and refunds payments (see Payment handler and Payment cancel).
 
 ## Seat rules
 
@@ -687,7 +687,7 @@ The orders end `CONFIRMED`, `CANCELLED(SEAT_UNAVAILABLE)` and `CANCELLED(PAYMENT
 
 ## Payment consumer
 
-payment-service reads the commands of order-service from `payment.commands` ([ADR-008](adr/ADR-008-messaging-infrastructure.md)). `PaymentHandler` handles `ProcessPaymentCommand` (see Payment handler). **Planned:** the handler of `CancelPaymentCommand`, in `v0.4.0`. Until then it goes to the dead-letter topic.
+payment-service reads the commands of order-service from `payment.commands` ([ADR-008](adr/ADR-008-messaging-infrastructure.md)). `PaymentHandler` handles `ProcessPaymentCommand` and `CancelPaymentCommand` (see Payment handler and Payment cancel).
 
 `PaymentCommandListener` reads the topic in the group `payment-service` and calls `InboxProcessor`. Each attempt is one transaction with the inbox insert and a call to the `PaymentCommandHandler`. A message whose id is already in the inbox is a repeat and skips the handler.
 
@@ -734,6 +734,22 @@ The amount of a repeated command is ignored. A new key follows the simulator mod
 With `LOST_RESPONSE` the next command with the same key publishes the stored result. With `NO_REPLY` no command publishes anything. The mode is the setting `payment.simulator.mode` (environment variable `PAYMENT_SIMULATOR_MODE`, default `SUCCESS`). An invalid value stops the start.
 
 Two commands with the same key at the same moment create one payment: the unique key decides, the loser rolls back and its new attempt finds the stored payment.
+
+### Payment cancel
+
+`PaymentHandler` handles `CancelPaymentCommand` under the same transaction rule ([ADR-004](adr/ADR-004-payment-timeout.md)). The answer is `PaymentCancelled`, with the correlation id of the command and the order id as key. It is the same in every simulator mode.
+
+| Stored status | Change                  | Outcome     |
+|:--------------|:------------------------|:------------|
+| `CHARGED`     | `REFUNDED`              | `REFUNDED`  |
+| none          | recorded as `CANCELLED` | `CANCELLED` |
+| `REFUNDED`    | none                    | `REFUNDED`  |
+| `CANCELLED`   | none                    | `CANCELLED` |
+| `DECLINED`    | none                    | `CANCELLED` |
+
+A repeated cancel repeats its outcome. A `DECLINED` payment has no charge, so its outcome is `CANCELLED`. After a refund or a cancel, a `ProcessPaymentCommand` with the same key charges nothing (see Payment handler).
+
+When two transactions change one payment, for example two cancels, or a cancel and a charge with the same key, the version or the unique key decides. The loser rolls back and its new attempt finds the stored payment.
 
 ## Decision records
 

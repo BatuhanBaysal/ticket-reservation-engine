@@ -36,6 +36,8 @@ The request is closed after a refund or a cancel, so a charge with this key is r
 | none                                | Record `CANCELLED`. A later charge with this key is rejected. |
 | `DECLINED`, `REFUNDED`, `CANCELLED` | No change.                                                    |
 
+payment-service answers every cancel with `PaymentCancelled`. The outcome is `REFUNDED` for a charged payment that is refunded now or before. The outcome is `CANCELLED` in the other cases, a `DECLINED` payment included, because no charge exists. A repeated cancel repeats its outcome.
+
 **Simulator modes** (the setting `payment.simulator.mode`, not a request field):
 - `SUCCESS`: charge and reply.
 - `DECLINE`: record `DECLINED` and reply.
