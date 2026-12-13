@@ -64,6 +64,9 @@ Rules every module follows. A rule is **Planned** until the first module applies
 - A retry path is not left to timing. A test runs the competing action between the load and the save, so the conflict always happens.
 - A repeat test sends the same request twice, in sequence and at the same moment, and checks that the state and the version changed once.
 - A handler test sends the same message twice, with the same message id, in sequence and at the same moment. It checks one effect, one event and one inbox row.
+- A concurrency test of a handler checks the rows of the database and the rows of the outbox, not only what the threads return.
+- A concurrency test is run once against the code without the protection it proves (the unique key, the version check or the transaction). It must fail there.
+- A failure test throws after the state change, from a handler that wraps the real one, so the rollback of the state, the inbox row and the outbox row is checked in a real transaction.
 - A test that proves a gate or a cache counts the calls that reach the database.
 - A flow test through a real broker plays the services that do not exist yet with a test consumer. The test consumer reads and writes messages with `MessageCodec` only, so the test also proves the contract.
 - A test of a broker outage pauses the Kafka container with Docker, so its port does not change. A test that needs Kafka has its own container and its own context.

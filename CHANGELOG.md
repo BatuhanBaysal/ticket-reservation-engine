@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Inbox table `processed_message`, `InboxProcessor` and the Kafka consumer of `payment-service`: a command on `payment.commands` reaches a handler once per message id, a version conflict and a unique key conflict are retried up to 3 times, and a failing message goes to `payment.commands.dlt`. Until the payment handler exists a handler only logs the messages
 - Idempotent payment in `payment-service`: `PaymentHandler` charges a new `payment_request_id` once and publishes the stored result again for a known one, in one transaction with the inbox row and the outbox row. The setting `payment.simulator.mode` (`SUCCESS`, `DECLINE`, `LOST_RESPONSE`, `NO_REPLY`) chooses the result of a new request
 - `CancelPaymentCommand` in `payment-service`: a cancel refunds a charged payment, records `CANCELLED` when no payment exists and changes nothing otherwise. It answers `PaymentCancelled` with the outcome in every simulator mode, and a later charge with a cancelled key charges nothing
+- Concurrency and repeat tests of the payment handlers in `payment-service`, 20 rounds each: two charges with one key, the same message twice, a charge and a cancel together, two cancels together, three commands with `LOST_RESPONSE`, and a failing command next to a good one. The tests check the payment, the inbox and the outbox rows in the database
 
 ### Changed
 - ADR-004 records the column `version` and the amount rule of a cancelled payment
