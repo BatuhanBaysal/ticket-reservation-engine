@@ -1,0 +1,13 @@
+databaseChangeLog:
+  - changeSet:
+      id: 004-payment-completed
+      author: batuhan
+      changes:
+        - addColumn:
+            tableName: orders
+            columns:
+              - column:
+                  name: payment_completed_at
+                  type: timestamp with time zone
+        - sql:
+            sql: ALTER TABLE orders ADD CONSTRAINT ck_orders_payment_completed CHECK (status <> 'PENDING' OR payment_completed_at IS NULL)
