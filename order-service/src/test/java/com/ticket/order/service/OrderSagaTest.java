@@ -22,7 +22,6 @@ import com.ticket.events.inventory.SeatConfirmed;
 import com.ticket.events.inventory.SeatHeld;
 import com.ticket.events.inventory.SeatHoldExpired;
 import com.ticket.events.inventory.SeatHoldRejected;
-import com.ticket.events.payment.PaymentCancelled;
 import com.ticket.events.payment.PaymentCompleted;
 import com.ticket.events.payment.PaymentDeclined;
 import com.ticket.events.payment.ProcessPaymentCommand;
@@ -72,8 +71,6 @@ class OrderSagaTest {
                 new SeatConfirmFailed(UNKNOWN_ORDER_ID, "evt-001", "A-12", SeatConfirmFailed.SEAT_TAKEN)))),
             Arguments.of(Named.of("SeatHoldExpired", envelope(MessageTypes.SEAT_HOLD_EXPIRED,
                 new SeatHoldExpired(UNKNOWN_ORDER_ID, "evt-001", "A-12")))),
-            Arguments.of(Named.of("PaymentCancelled", envelope(MessageTypes.PAYMENT_CANCELLED,
-                new PaymentCancelled(UNKNOWN_ORDER_ID, UNKNOWN_ORDER_ID, PaymentCancelled.REFUNDED)))),
             Arguments.of(Named.of("HoldSeatCommand", envelope(MessageTypes.HOLD_SEAT_COMMAND,
                 new HoldSeatCommand(UNKNOWN_ORDER_ID, "evt-001", "A-12")))));
     }
@@ -273,8 +270,8 @@ class OrderSagaTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = OrderStatus.class, names = {"PENDING", "CONFIRMED", "CANCELLED"})
-    void ignoresPaymentCompletedUnlessTheOrderAwaitsPayment(OrderStatus status) {
+    @EnumSource(value = OrderStatus.class, names = {"PENDING", "CONFIRMED"})
+    void ignoresPaymentCompletedForAPendingOrAConfirmedOrder(OrderStatus status) {
         Order order = given(inState(status));
 
         saga.handle(paymentCompleted(order.getId()));

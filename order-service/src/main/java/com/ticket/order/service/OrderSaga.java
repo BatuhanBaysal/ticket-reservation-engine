@@ -9,6 +9,8 @@ import com.ticket.events.inventory.ReleaseSeatCommand;
 import com.ticket.events.inventory.SeatConfirmed;
 import com.ticket.events.inventory.SeatHeld;
 import com.ticket.events.inventory.SeatHoldRejected;
+import com.ticket.events.payment.CancelPaymentCommand;
+import com.ticket.events.payment.PaymentCancelled;
 import com.ticket.events.payment.PaymentCompleted;
 import com.ticket.events.payment.PaymentDeclined;
 import com.ticket.events.payment.ProcessPaymentCommand;
@@ -49,6 +51,7 @@ public class OrderSaga implements OrderEventHandler {
             case SeatHoldRejected event -> onSeatHoldRejected(envelope, event);
             case PaymentCompleted event -> onPaymentCompleted(envelope, event);
             case PaymentDeclined event -> onPaymentDeclined(envelope, event);
+            case PaymentCancelled event -> onPaymentCancelled(event);
             case SeatConfirmed event -> onSeatConfirmed(envelope, event);
             default -> throw new UnsupportedMessageException(envelope.type());
         }
@@ -78,12 +81,28 @@ public class OrderSaga implements OrderEventHandler {
 
     private void onPaymentCompleted(MessageEnvelope<?> envelope, PaymentCompleted event) {
         Order order = find(event.orderId());
-        if (order.getStatus() != OrderStatus.AWAITING_PAYMENT) {
-            ignore(envelope, order);
+        switch (order.getStatus()) {
+            case AWAITING_PAYMENT -> confirmPayment(envelope, order);
+            case CANCELLED -> refundLatePayment(envelope, order);
+            default -> ignore(envelope, order);
+        }
+    }
+
+    private void confirmPayment(MessageEnvelope<?> envelope, Order order) {
+        if (order.isPaymentCompleted()) {
+            ignore(envelope, order, "the payment completed already");
             return;
         }
+        order.markPaymentCompleted(clock.instant());
+        orders.saveAndFlush(order);
         send(envelope, Topics.INVENTORY_COMMANDS, order, MessageTypes.CONFIRM_SEAT_COMMAND,
             new ConfirmSeatCommand(order.getId(), order.getEventId(), order.getSeatId()));
+    }
+
+    private void refundLatePayment(MessageEnvelope<?> envelope, Order order) {
+        LOGGER.info("The payment of the cancelled order {} completed late and is refunded", order.getId());
+        send(envelope, Topics.PAYMENT_COMMANDS, order, MessageTypes.CANCEL_PAYMENT_COMMAND,
+            new CancelPaymentCommand(order.getId(), order.getId()));
     }
 
     private void onPaymentDeclined(MessageEnvelope<?> envelope, PaymentDeclined event) {
@@ -96,6 +115,12 @@ public class OrderSaga implements OrderEventHandler {
         orders.saveAndFlush(order);
         send(envelope, Topics.INVENTORY_COMMANDS, order, MessageTypes.RELEASE_SEAT_COMMAND,
             new ReleaseSeatCommand(order.getId(), order.getEventId(), order.getSeatId()));
+    }
+
+    private void onPaymentCancelled(PaymentCancelled event) {
+        Order order = find(event.orderId());
+        LOGGER.info("The payment of order {} is cancelled with the outcome {} and the order is {}",
+            order.getId(), event.outcome(), order.getStatus());
     }
 
     private void onSeatConfirmed(MessageEnvelope<?> envelope, SeatConfirmed event) {
@@ -118,7 +143,10 @@ public class OrderSaga implements OrderEventHandler {
     }
 
     private static void ignore(MessageEnvelope<?> envelope, Order order) {
-        LOGGER.warn("Ignored {} {} for order {}: the order is {}",
-            envelope.type(), envelope.messageId(), order.getId(), order.getStatus());
+        ignore(envelope, order, "the order is " + order.getStatus());
+    }
+
+    private static void ignore(MessageEnvelope<?> envelope, Order order, String reason) {
+        LOGGER.warn("Ignored {} {} for order {}: {}", envelope.type(), envelope.messageId(), order.getId(), reason);
     }
 }
