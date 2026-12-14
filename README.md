@@ -105,7 +105,7 @@ Measured by the tests with `mvn clean verify`. Each concurrency test runs 20 rou
 ## Known limitations
 
 - No authentication. The customer id is a request header and anyone with an order id can read the order ([ADR-007](docs/adr/ADR-007-order-api.md)).
-- The saga builds the happy path and two cancellations. `SeatConfirmFailed`, `SeatHoldExpired` and `PaymentCancelled` go to a dead-letter topic until `v0.4.0`. An order whose hold expires stays `AWAITING_PAYMENT`.
+- The saga builds the happy path and two cancellations. `SeatConfirmFailed` and `SeatHoldExpired` go to a dead-letter topic until `v0.4.0`. An order whose hold expires stays `AWAITING_PAYMENT`.
 - Dead-letter topics have no reader and there is no replay. The inbox is not cleaned up ([ADR-008](docs/adr/ADR-008-messaging-infrastructure.md)).
 - `payment-service` is a simulator. There is no real payment provider and no reconciliation job.
 - One Kafka broker, one Redis, one PostgreSQL container with three databases. No failover.
