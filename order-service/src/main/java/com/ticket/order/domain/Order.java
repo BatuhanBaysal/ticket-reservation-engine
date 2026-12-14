@@ -48,6 +48,9 @@ public class Order {
     @Column(name = "payment_attempts", nullable = false)
     private int paymentAttempts;
 
+    @Column(name = "payment_completed_at")
+    private Instant paymentCompletedAt;
+
     @Version
     private Long version;
 
@@ -79,6 +82,17 @@ public class Order {
         this.status = OrderStatus.AWAITING_PAYMENT;
     }
 
+    public void markPaymentCompleted(Instant completedAt) {
+        if (status != OrderStatus.AWAITING_PAYMENT) {
+            throw new IllegalStateException(
+                "Only an order that awaits payment can record a completed payment, but the order is " + status);
+        }
+        Instant validTime = Require.notNull(completedAt, "paymentCompletedAt");
+        if (paymentCompletedAt == null) {
+            this.paymentCompletedAt = validTime;
+        }
+    }
+
     public void confirm() {
         if (status != OrderStatus.AWAITING_PAYMENT) {
             throw new IllegalStateException(
@@ -94,6 +108,10 @@ public class Order {
         }
         this.cancelReason = Require.notNull(reason, "reason");
         this.status = OrderStatus.CANCELLED;
+    }
+
+    public boolean isPaymentCompleted() {
+        return paymentCompletedAt != null;
     }
 
     public UUID getId() {
@@ -134,6 +152,10 @@ public class Order {
 
     public int getPaymentAttempts() {
         return paymentAttempts;
+    }
+
+    public Instant getPaymentCompletedAt() {
+        return paymentCompletedAt;
     }
 
     public Long getVersion() {
