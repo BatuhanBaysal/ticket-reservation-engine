@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Idempotent payment in `payment-service`: `PaymentHandler` charges a new `payment_request_id` once and publishes the stored result again for a known one, in one transaction with the inbox row and the outbox row. The setting `payment.simulator.mode` (`SUCCESS`, `DECLINE`, `LOST_RESPONSE`, `NO_REPLY`) chooses the result of a new request
 - `CancelPaymentCommand` in `payment-service`: a cancel refunds a charged payment, records `CANCELLED` when no payment exists and changes nothing otherwise. It answers `PaymentCancelled` with the outcome in every simulator mode, and a later charge with a cancelled key charges nothing
 - Concurrency and repeat tests of the payment handlers in `payment-service`, 20 rounds each: two charges with one key, the same message twice, a charge and a cancel together, two cancels together, three commands with `LOST_RESPONSE`, and a failing command next to a good one. The tests check the payment, the inbox and the outbox rows in the database
+- Payment result of an order in `order-service`: the column `payment_completed_at` records the first `PaymentCompleted`, a repeated result sends nothing, and a `PaymentCompleted` for a cancelled order sends `CancelPaymentCommand` so the customer is refunded. A confirmed order is left alone. `PaymentCancelled` is logged and no longer goes to the dead-letter topic
 
 ### Changed
 - ADR-004 records the column `version` and the amount rule of a cancelled payment
@@ -21,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - README: `v0.4.0` is in progress
 - ADR-004 records the mode `NO_REPLY`, the answer for each stored status and the two reason codes
 - ADR-004 records the outcome of a cancel for every stored status
+- ADR-002 records the rules for late and repeated messages: the late `PaymentCompleted` applies to cancelled orders, the payment mark, and step 5 only while the payment has not completed
 
 ---
 
