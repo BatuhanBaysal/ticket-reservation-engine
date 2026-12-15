@@ -1,0 +1,8 @@
+databaseChangeLog:
+  - changeSet:
+      id: 005-payment-deadline-index
+      author: batuhan
+      comment: The payment retry job reads only orders that await payment, ordered by their deadline, so the index covers only those rows.
+      changes:
+        - sql:
+            sql: CREATE INDEX idx_orders_payment_deadline ON orders (payment_deadline) WHERE status = 'AWAITING_PAYMENT'
