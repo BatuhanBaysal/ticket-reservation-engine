@@ -23,8 +23,8 @@ Statuses: `CHARGED`, `DECLINED`, `REFUNDED`, `CANCELLED`. `CHARGED`, `DECLINED` 
 The request is closed after a refund or a cancel, so a charge with this key is rejected.
 
 **order-service retries with the same key.**
-- When an order becomes `AWAITING_PAYMENT`, it gets `payment_deadline = now() + 30 s`.
-- A job in order-service finds orders past the deadline and sends the same `ProcessPaymentCommand` again.
+- When an order becomes `AWAITING_PAYMENT`, it gets `payment_deadline` one timeout ahead. The timeout is 30 s by default and a setting (`order.payment-retry.timeout`).
+- A job in order-service runs every 5 s (`order.payment-retry.interval`). It finds orders that are `AWAITING_PAYMENT`, past the deadline, without a payment mark and with fewer than 3 attempts. In a transaction of its own for each order, it adds one attempt, sets the deadline one timeout ahead and sends the same `ProcessPaymentCommand` again with a new correlation id. A conflict with another change of the order rolls the attempt back and the order is checked again, so a paid order is left alone.
 - Maximum 3 attempts. Total wait is about 90 s, inside the 10-minute hold.
 - After 3 attempts with no reply: send `ReleaseSeatCommand` and `CancelPaymentCommand`. Set `CANCELLED(PAYMENT_UNRESOLVED)`.
 
