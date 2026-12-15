@@ -32,6 +32,7 @@ import com.ticket.order.messaging.outbox.OutboxWriter;
 import com.ticket.order.repository.OrderRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
@@ -54,7 +55,8 @@ class OrderSagaTest {
 
     private final OrderRepository orders = mock(OrderRepository.class);
     private final OutboxWriter outbox = mock(OutboxWriter.class);
-    private final OrderSaga saga = new OrderSaga(orders, outbox, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final OrderSaga saga = new OrderSaga(orders, outbox, Clock.fixed(NOW, ZoneOffset.UTC),
+        new PaymentRetryProperties(true, Duration.ofSeconds(5), Duration.ofSeconds(30)));
 
     static Stream<Arguments> handledEvents() {
         return Stream.of(
