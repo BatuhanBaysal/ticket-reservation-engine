@@ -18,6 +18,7 @@ Rules every module follows. A rule is **Planned** until the first module applies
 - An optional dependency such as Redis never fails a request. The failure is logged as a warning and the request continues without it.
 - An entity changes its state only through methods that check the current state. It has no setters. A change that is not allowed throws `IllegalStateException` and leaves the entity unchanged.
 - A scheduled job has an `enabled` setting and an `interval` setting. The `test` profile turns jobs off, so tests decide when a job runs.
+- A job that works on many rows handles each row in a transaction of its own and checks the row again inside it. The failure of one row is logged and does not stop the others.
 - A Kafka listener has an `enabled` setting. The `test` profile turns listeners off, and a test that needs one turns it on.
 
 ## Database

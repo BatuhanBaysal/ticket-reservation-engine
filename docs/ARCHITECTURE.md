@@ -45,7 +45,7 @@ Compensation paths (details in ADR-002 and ADR-004):
 Saga steps by milestone ([ADR-002](adr/ADR-002-orchestrated-saga.md)):
 
 - `v0.3.0`: steps 1, 2, 2a, 3, 3a and 4 are built (see Order API and Saga).
-- **Planned** for `v0.4.0`: the payment deadline job (3b), `SeatConfirmFailed` (4a), `SeatHoldExpired` (5) and the rule for a late `PaymentCompleted`.
+- `v0.4.0` builds the late `PaymentCompleted` rule and the payment retry of step 3b (see Saga). **Planned:** the end of step 3b after the third attempt, `SeatConfirmFailed` (4a) and `SeatHoldExpired` (5).
 
 ## State machines
 
@@ -306,18 +306,19 @@ One check constraint ties the amount and the reason to the status, so the databa
 | `CONFIRMED`        | set          | null                           |
 | `CANCELLED`        | null or set  | one of the five reason codes   |
 
-The reason codes are `SEAT_UNAVAILABLE`, `PAYMENT_DECLINED`, `PAYMENT_UNRESOLVED`, `HOLD_EXPIRED` and `SEAT_LOST`. The index on `payment_deadline` described under Indexes is **Planned** for `v0.4.0`. A second check says that a `PENDING` order has no `payment_completed_at`. A cancelled order can have one: the payment completed before the order was cancelled.
+The reason codes are `SEAT_UNAVAILABLE`, `PAYMENT_DECLINED`, `PAYMENT_UNRESOLVED`, `HOLD_EXPIRED` and `SEAT_LOST`. The index on `payment_deadline` described under Indexes is created by the changeset `005-payment-deadline-index`. A second check says that a `PENDING` order has no `payment_completed_at`. A cancelled order can have one: the payment completed before the order was cancelled.
 
 The entity `Order` allows only the changes of the order state machine above:
 
-| Method                       | From                          | To                 |
-|:-----------------------------|:------------------------------|:-------------------|
-| `awaitPayment(amount, time)` | `PENDING`                     | `AWAITING_PAYMENT` |
-| `confirm()`                  | `AWAITING_PAYMENT`            | `CONFIRMED`        |
-| `cancel(reason)`             | `PENDING`, `AWAITING_PAYMENT` | `CANCELLED`        |
-| `markPaymentCompleted(time)` | `AWAITING_PAYMENT`            | no change of state |
+| Method                       | From                                               | To                 |
+|:-----------------------------|:---------------------------------------------------|:-------------------|
+| `awaitPayment(amount, time)` | `PENDING`                                          | `AWAITING_PAYMENT` |
+| `confirm()`                  | `AWAITING_PAYMENT`                                 | `CONFIRMED`        |
+| `cancel(reason)`             | `PENDING`, `AWAITING_PAYMENT`                      | `CANCELLED`        |
+| `markPaymentCompleted(time)` | `AWAITING_PAYMENT`                                 | no change of state |
+| `retryPayment(time)`         | `AWAITING_PAYMENT`, no mark, fewer than 3 attempts | no change of state |
 
-Any other change throws `IllegalStateException` and leaves the order unchanged. `awaitPayment` stores the amount and the payment deadline and sets the attempts to 1. `CONFIRMED` and `CANCELLED` are final. `markPaymentCompleted` keeps the first time and changes no state.
+Any other change throws `IllegalStateException` and leaves the order unchanged. `awaitPayment` stores the amount and the payment deadline and sets the attempts to 1. `CONFIRMED` and `CANCELLED` are final. `markPaymentCompleted` keeps the first time and changes no state. `retryPayment` adds one attempt and sets the new deadline.
 
 ### Payment table
 
@@ -661,7 +662,7 @@ The actuator still exposes only `health`.
 | `SeatConfirmed` (4)                 | `CONFIRMED`                   | none                    |
 | `PaymentCancelled`                  | none                          | none                    |
 
-On `SeatHeld` the price becomes the amount, the payment deadline is 30 seconds ahead and the attempts are 1. The payment request id is the order id. The commands keep the correlation id of the event and use the order id as key. `ProcessPaymentCommand` goes to `payment.commands`, the other two go to `inventory.commands`.
+On `SeatHeld` the price becomes the amount, the payment deadline is one timeout ahead (30 seconds by default) and the attempts are 1. The payment request id is the order id. The commands keep the correlation id of the event and use the order id as key. `ProcessPaymentCommand` goes to `payment.commands`, the other two go to `inventory.commands`.
 
 `SeatHeld` and `SeatHoldRejected` need a `PENDING` order. `PaymentDeclined` and `SeatConfirmed` need an order that is `AWAITING_PAYMENT`. `PaymentCompleted` needs an `AWAITING_PAYMENT` order too, except for a cancelled one (see below). A message that does not fit the state of the order changes nothing, writes no command and logs a warning. The message still counts as processed.
 
@@ -678,7 +679,28 @@ Two cases are errors and the record goes to the dead-letter topic without retrie
 
 Both roll back the transaction, so no inbox row stays.
 
-**Planned** for `v0.4.0`: `SeatConfirmFailed` and `SeatHoldExpired` and the payment deadline job. Until then the two events go to the dead-letter topic.
+**Planned** for `v0.4.0`: `SeatConfirmFailed` and `SeatHoldExpired`, and the end of step 3b after the third attempt. Until then the two events go to the dead-letter topic and an order stays `AWAITING_PAYMENT` after the third attempt.
+
+### Payment retry
+
+When no payment reply arrives, the charge may or may not have happened ([ADR-004](adr/ADR-004-payment-timeout.md)). `PaymentRetryJob` runs every 5 seconds and calls `PaymentRetry` (step 3b). The job finds orders that are:
+
+- `AWAITING_PAYMENT`,
+- past their `payment_deadline`,
+- without a payment mark, and
+- with fewer than 3 attempts.
+
+It takes at most 50 orders in a run, the oldest deadline first. Each order runs in a transaction of its own: the order adds one attempt and sets the deadline one timeout ahead, and the same `ProcessPaymentCommand` goes to the outbox. The payment request id is the order id and the amount is the same, so payment-service answers with the stored result. The command has a new correlation id. So an order is tried at most 3 times.
+
+The list of orders can be out of date. Inside the transaction the order is loaded again and checked again. When another change of the order got there first, for example a `PaymentCompleted` or a second run of the job, the save fails on the version, the attempt rolls back and the order is checked again. A paid order is left alone, and an order that was retried already is not due any more. A failing order does not stop the others.
+
+| Setting                        | Default | Meaning                              |
+|:-------------------------------|:--------|:-------------------------------------|
+| `order.payment-retry.enabled`  | `true`  | Run the job                          |
+| `order.payment-retry.interval` | `5s`    | Wait between two runs                |
+| `order.payment-retry.timeout`  | `30s`   | Time to the deadline of each attempt |
+
+The saga uses the same timeout for the first deadline. The `test` profile turns the job off. **Planned:** the end of step 3b, after the third deadline, in `v0.4.0`.
 
 ### Flow test
 
