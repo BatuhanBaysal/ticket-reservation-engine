@@ -9,3 +9,5 @@ databaseChangeLog:
       file: db/changelog/changes/003-processed-message.yaml
   - include:
       file: db/changelog/changes/004-payment-completed.yaml
+  - include:
+      file: db/changelog/changes/005-payment-deadline-index.yaml
