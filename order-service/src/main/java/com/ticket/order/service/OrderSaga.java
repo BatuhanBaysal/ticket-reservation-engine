@@ -20,7 +20,6 @@ import com.ticket.order.domain.OrderStatus;
 import com.ticket.order.messaging.outbox.OutboxWriter;
 import com.ticket.order.repository.OrderRepository;
 import java.time.Clock;
-import java.time.Duration;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,18 +28,18 @@ import org.springframework.stereotype.Component;
 @Component
 public class OrderSaga implements OrderEventHandler {
 
-    static final Duration PAYMENT_TIMEOUT = Duration.ofSeconds(30);
-
     private static final Logger LOGGER = LoggerFactory.getLogger(OrderSaga.class);
 
     private final OrderRepository orders;
     private final OutboxWriter outbox;
     private final Clock clock;
+    private final PaymentRetryProperties retryProperties;
 
-    public OrderSaga(OrderRepository orders, OutboxWriter outbox, Clock clock) {
+    public OrderSaga(OrderRepository orders, OutboxWriter outbox, Clock clock, PaymentRetryProperties retryProperties) {
         this.orders = orders;
         this.outbox = outbox;
         this.clock = clock;
+        this.retryProperties = retryProperties;
     }
 
     @Override
@@ -63,7 +62,7 @@ public class OrderSaga implements OrderEventHandler {
             ignore(envelope, order);
             return;
         }
-        order.awaitPayment(event.price(), clock.instant().plus(PAYMENT_TIMEOUT));
+        order.awaitPayment(event.price(), clock.instant().plus(retryProperties.timeout()));
         orders.saveAndFlush(order);
         send(envelope, Topics.PAYMENT_COMMANDS, order, MessageTypes.PROCESS_PAYMENT_COMMAND,
             new ProcessPaymentCommand(order.getId(), order.getId(), event.price()));

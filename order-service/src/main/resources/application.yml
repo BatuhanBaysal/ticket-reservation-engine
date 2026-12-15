@@ -69,3 +69,7 @@ order:
   consumer:
     enabled: true
     retry-interval: 1s
+  payment-retry:
+    enabled: true
+    interval: 5s
+    timeout: 30s

@@ -19,3 +19,5 @@ order:
       enabled: false
   consumer:
     enabled: false
+  payment-retry:
+    enabled: false
