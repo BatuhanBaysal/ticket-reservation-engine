@@ -16,6 +16,8 @@ import java.util.UUID;
 @Table(name = "orders")
 public class Order {
 
+    public static final int MAX_PAYMENT_ATTEMPTS = 3;
+
     @Id
     private UUID id;
 
@@ -91,6 +93,22 @@ public class Order {
         if (paymentCompletedAt == null) {
             this.paymentCompletedAt = validTime;
         }
+    }
+
+    public void retryPayment(Instant newDeadline) {
+        if (status != OrderStatus.AWAITING_PAYMENT) {
+            throw new IllegalStateException(
+                "Only an order that awaits payment can retry the payment, but the order is " + status);
+        }
+        if (isPaymentCompleted()) {
+            throw new IllegalStateException("The payment of this order completed already");
+        }
+        if (paymentAttempts >= MAX_PAYMENT_ATTEMPTS) {
+            throw new IllegalStateException("The payment was tried " + MAX_PAYMENT_ATTEMPTS + " times already");
+        }
+        Instant validDeadline = Require.notNull(newDeadline, "paymentDeadline");
+        this.paymentDeadline = validDeadline;
+        this.paymentAttempts = paymentAttempts + 1;
     }
 
     public void confirm() {
