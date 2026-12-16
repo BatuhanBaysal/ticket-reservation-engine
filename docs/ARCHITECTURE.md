@@ -45,7 +45,7 @@ Compensation paths (details in ADR-002 and ADR-004):
 Saga steps by milestone ([ADR-002](adr/ADR-002-orchestrated-saga.md)):
 
 - `v0.3.0`: steps 1, 2, 2a, 3, 3a and 4 are built (see Order API and Saga).
-- `v0.4.0` builds the late `PaymentCompleted` rule and the payment retry of step 3b (see Saga). **Planned:** the end of step 3b after the third attempt, `SeatConfirmFailed` (4a) and `SeatHoldExpired` (5).
+- `v0.4.0` builds the late `PaymentCompleted` rule and step 3b with its end after the third attempt (see Saga). **Planned:** `SeatConfirmFailed` (4a) and `SeatHoldExpired` (5).
 
 ## State machines
 
@@ -679,7 +679,7 @@ Two cases are errors and the record goes to the dead-letter topic without retrie
 
 Both roll back the transaction, so no inbox row stays.
 
-**Planned** for `v0.4.0`: `SeatConfirmFailed` and `SeatHoldExpired`, and the end of step 3b after the third attempt. Until then the two events go to the dead-letter topic and an order stays `AWAITING_PAYMENT` after the third attempt.
+**Planned** for `v0.4.0`: `SeatConfirmFailed` and `SeatHoldExpired`. Until then the two events go to the dead-letter topic.
 
 ### Payment retry
 
@@ -694,13 +694,17 @@ It takes at most 50 orders in a run, the oldest deadline first. Each order runs 
 
 The list of orders can be out of date. Inside the transaction the order is loaded again and checked again. When another change of the order got there first, for example a `PaymentCompleted` or a second run of the job, the save fails on the version, the attempt rolls back and the order is checked again. A paid order is left alone, and an order that was retried already is not due any more. A failing order does not stop the others.
 
+After the third attempt the payment is still unknown. The job also takes orders that are `AWAITING_PAYMENT`, past their deadline, without a payment mark and with 3 attempts. In one transaction it writes `ReleaseSeatCommand` (to `inventory.commands`) and `CancelPaymentCommand` (to `payment.commands`) and sets `CANCELLED(PAYMENT_UNRESOLVED)`. The commands use the order id as key and carry one new correlation id. When one of them cannot be written, the cancel is rolled back too.
+
+A `PaymentCompleted` that arrives at the same moment is decided by the version of the order. When the payment wins, the order is marked, `ConfirmSeatCommand` is sent and the job skips the order. When the job wins, the `PaymentCompleted` meets the late rule: it sends `CancelPaymentCommand` again. The cancel is idempotent in payment-service, so the charge that may exist is refunded and no charge remains.
+
 | Setting                        | Default | Meaning                              |
 |:-------------------------------|:--------|:-------------------------------------|
 | `order.payment-retry.enabled`  | `true`  | Run the job                          |
 | `order.payment-retry.interval` | `5s`    | Wait between two runs                |
 | `order.payment-retry.timeout`  | `30s`   | Time to the deadline of each attempt |
 
-The saga uses the same timeout for the first deadline. The `test` profile turns the job off. **Planned:** the end of step 3b, after the third deadline, in `v0.4.0`.
+The saga uses the same timeout for the first deadline. The `test` profile turns the job off.
 
 ### Flow test
 
