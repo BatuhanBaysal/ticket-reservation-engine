@@ -24,5 +24,6 @@ class PaymentRetryJob implements SchedulingConfigurer {
 
     void run() {
         retry.retryOverdueOrders();
+        retry.cancelUnresolvedOrders();
     }
 }

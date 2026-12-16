@@ -24,6 +24,13 @@ class PaymentRetryJobTest {
     }
 
     @Test
+    void cancelsTheUnresolvedOrdersWhenItRuns() {
+        job.run();
+
+        verify(retry).cancelUnresolvedOrders();
+    }
+
+    @Test
     void registersAFixedDelayTaskWithTheConfiguredInterval() {
         ScheduledTaskRegistrar registrar = new ScheduledTaskRegistrar();
 
