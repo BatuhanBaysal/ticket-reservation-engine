@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Payment result of an order in `order-service`: the column `payment_completed_at` records the first `PaymentCompleted`, a repeated result sends nothing, and a `PaymentCompleted` for a cancelled order sends `CancelPaymentCommand` so the customer is refunded. A confirmed order is left alone. `PaymentCancelled` is logged and no longer goes to the dead-letter topic
 - Payment deadline job in `order-service`: every 5 seconds an order that awaits payment, is past its deadline, has no payment mark and fewer than 3 attempts gets one more attempt, a new deadline and the same `ProcessPaymentCommand`. Each order runs in its own transaction, two runs at the same moment retry an order once, and a paid order is left alone. The timeout is the setting `order.payment-retry.timeout`
 - Unresolved payment path in `order-service`: an order that awaits payment, has no payment mark and 3 attempts is cancelled with `PAYMENT_UNRESOLVED` after its third deadline. In one transaction `ReleaseSeatCommand` and `CancelPaymentCommand` are written, so a charge that may exist is refunded. A `PaymentCompleted` at the same moment ends in one consistent path
+- Steps 4a and 5 of the saga in `order-service`: `SeatConfirmFailed` sends `CancelPaymentCommand` and ends the order `CANCELLED(SEAT_LOST)`, and `SeatHoldExpired` does the same with `CANCELLED(HOLD_EXPIRED)` while the payment has not completed. After the payment completed, `SeatHoldExpired` is ignored and the confirm of the seat decides. The saga is complete and the two events no longer go to the dead-letter topic
 
 ### Changed
 - ADR-004 records the column `version` and the amount rule of a cancelled payment
@@ -27,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ADR-002 records the rules for late and repeated messages: the late `PaymentCompleted` applies to cancelled orders, the payment mark, and step 5 only while the payment has not completed
 - ADR-004 records the payment retry job, its interval, the deadline of each attempt and the rule that a paid order is skipped
 - The payment timeout of 30 seconds is a setting and the saga uses it for the first deadline
+- README: the saga limitation is removed and the guarantee of a clean state lists the compensation paths as built
 
 ---
 

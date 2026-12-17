@@ -16,7 +16,7 @@ Stack: Java 21, Spring Boot 4.1, Apache Kafka, PostgreSQL, Redis.
 - **One order per `Idempotency-Key`.** A unique key on the order decides ([ADR-007](docs/adr/ADR-007-order-api.md)). Test: 20 concurrent requests with the same key give 1 order. Numbers: [Measured results](#measured-results).
 - **One charge per payment request** (Planned). A unique `payment_request_id` and a stored result ([ADR-004](docs/adr/ADR-004-payment-timeout.md)). Test: a lost response gives 1 charge.
 - **No lost or duplicate side effects** (`payment-service` is **Planned**). Transactional outbox and an inbox table in `inventory-service` and `order-service` ([ADR-003](docs/adr/ADR-003-outbox-and-inbox.md)). Test: the same message twice gives 1 effect.
-- **Every failure ends in a clean state** (partly built). Orchestrated saga with compensation ([ADR-002](docs/adr/ADR-002-orchestrated-saga.md)). Built: the happy path and 2 cancellations. **Planned:** the 4 compensation paths.
+- **Every failure ends in a clean state** (partly tested). Orchestrated saga with compensation ([ADR-002](docs/adr/ADR-002-orchestrated-saga.md)). Built: the happy path, 2 cancellations and the 4 compensation paths. **Planned:** the test of the compensation paths across the three services.
 
 Full test list: [ENGINEERING_STANDARDS.md](docs/ENGINEERING_STANDARDS.md).
 
@@ -105,7 +105,6 @@ Measured by the tests with `mvn clean verify`. Each concurrency test runs 20 rou
 ## Known limitations
 
 - No authentication. The customer id is a request header and anyone with an order id can read the order ([ADR-007](docs/adr/ADR-007-order-api.md)).
-- The saga builds the happy path, two cancellations and step 3b with its end: an order whose payment has no reply after 3 attempts is cancelled. `SeatConfirmFailed` and `SeatHoldExpired` go to a dead-letter topic until `v0.4.0`. An order whose hold expires stays `AWAITING_PAYMENT`.
 - Dead-letter topics have no reader and there is no replay. The inbox is not cleaned up ([ADR-008](docs/adr/ADR-008-messaging-infrastructure.md)).
 - `payment-service` is a simulator. There is no real payment provider and no reconciliation job.
 - One Kafka broker, one Redis, one PostgreSQL container with three databases. No failover.
