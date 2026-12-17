@@ -45,7 +45,7 @@ Compensation paths (details in ADR-002 and ADR-004):
 Saga steps by milestone ([ADR-002](adr/ADR-002-orchestrated-saga.md)):
 
 - `v0.3.0`: steps 1, 2, 2a, 3, 3a and 4 are built (see Order API and Saga).
-- `v0.4.0` builds the late `PaymentCompleted` rule and step 3b with its end after the third attempt (see Saga). **Planned:** `SeatConfirmFailed` (4a) and `SeatHoldExpired` (5).
+- `v0.4.0` builds the late `PaymentCompleted` rule, step 3b with its end after the third attempt, and the steps 4a and 5 (see Saga). The saga is complete.
 
 ## State machines
 
@@ -660,15 +660,19 @@ The actuator still exposes only `health`.
 | `PaymentCompleted`, order cancelled | none                          | `CancelPaymentCommand`  |
 | `PaymentDeclined` (3a)              | `CANCELLED(PAYMENT_DECLINED)` | `ReleaseSeatCommand`    |
 | `SeatConfirmed` (4)                 | `CONFIRMED`                   | none                    |
+| `SeatConfirmFailed` (4a)            | `CANCELLED(SEAT_LOST)`        | `CancelPaymentCommand`  |
+| `SeatHoldExpired` (5)               | `CANCELLED(HOLD_EXPIRED)`     | `CancelPaymentCommand`  |
 | `PaymentCancelled`                  | none                          | none                    |
 
 On `SeatHeld` the price becomes the amount, the payment deadline is one timeout ahead (30 seconds by default) and the attempts are 1. The payment request id is the order id. The commands keep the correlation id of the event and use the order id as key. `ProcessPaymentCommand` goes to `payment.commands`, the other two go to `inventory.commands`.
 
-`SeatHeld` and `SeatHoldRejected` need a `PENDING` order. `PaymentDeclined` and `SeatConfirmed` need an order that is `AWAITING_PAYMENT`. `PaymentCompleted` needs an `AWAITING_PAYMENT` order too, except for a cancelled one (see below). A message that does not fit the state of the order changes nothing, writes no command and logs a warning. The message still counts as processed.
+`SeatHeld` and `SeatHoldRejected` need a `PENDING` order. `PaymentDeclined`, `SeatConfirmed`, `SeatConfirmFailed` and `SeatHoldExpired` need an order that is `AWAITING_PAYMENT`. `PaymentCompleted` needs an `AWAITING_PAYMENT` order too, except for a cancelled one (see below). A message that does not fit the state of the order changes nothing, writes no command and logs a warning. The message still counts as processed.
 
 The first `PaymentCompleted` of an `AWAITING_PAYMENT` order records the time in `payment_completed_at` and sends `ConfirmSeatCommand`. A second `PaymentCompleted` for the same order, for example the stored result that payment-service publishes again after a retry, finds the mark and changes nothing.
 
 A `PaymentCompleted` for a `CANCELLED` order sends `CancelPaymentCommand` (the payment request id is the order id), so the customer is refunded. For a `CONFIRMED` order it changes nothing: a repeated result must never refund an order that is paid and confirmed. `PaymentCancelled` is logged and changes nothing.
+
+`SeatConfirmFailed` means that the seat was taken after the hold expired. The order sends `CancelPaymentCommand`, so the customer is refunded, and ends `CANCELLED(SEAT_LOST)`. `SeatHoldExpired` ends the order `CANCELLED(HOLD_EXPIRED)` and sends `CancelPaymentCommand` only while the payment has not completed. After the payment completed, `ConfirmSeatCommand` is on its way and the late confirm of [ADR-001](adr/ADR-001-seat-hold.md) decides: the `SeatHoldExpired` is ignored with a warning and the order waits for `SeatConfirmed` or `SeatConfirmFailed`. The commands keep the correlation id of the event.
 
 Two cases are errors and the record goes to the dead-letter topic without retries:
 
@@ -678,8 +682,6 @@ Two cases are errors and the record goes to the dead-letter topic without retrie
 | The service does not handle the payload  | `UnsupportedMessageException` |
 
 Both roll back the transaction, so no inbox row stays.
-
-**Planned** for `v0.4.0`: `SeatConfirmFailed` and `SeatHoldExpired`. Until then the two events go to the dead-letter topic.
 
 ### Payment retry
 
