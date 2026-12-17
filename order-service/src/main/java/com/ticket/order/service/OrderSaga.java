@@ -6,8 +6,10 @@ import com.ticket.events.Require;
 import com.ticket.events.Topics;
 import com.ticket.events.inventory.ConfirmSeatCommand;
 import com.ticket.events.inventory.ReleaseSeatCommand;
+import com.ticket.events.inventory.SeatConfirmFailed;
 import com.ticket.events.inventory.SeatConfirmed;
 import com.ticket.events.inventory.SeatHeld;
+import com.ticket.events.inventory.SeatHoldExpired;
 import com.ticket.events.inventory.SeatHoldRejected;
 import com.ticket.events.payment.CancelPaymentCommand;
 import com.ticket.events.payment.PaymentCancelled;
@@ -52,6 +54,8 @@ public class OrderSaga implements OrderEventHandler {
             case PaymentDeclined event -> onPaymentDeclined(envelope, event);
             case PaymentCancelled event -> onPaymentCancelled(event);
             case SeatConfirmed event -> onSeatConfirmed(envelope, event);
+            case SeatConfirmFailed event -> onSeatConfirmFailed(envelope, event);
+            case SeatHoldExpired event -> onSeatHoldExpired(envelope, event);
             default -> throw new UnsupportedMessageException(envelope.type());
         }
     }
@@ -130,6 +134,35 @@ public class OrderSaga implements OrderEventHandler {
         }
         order.confirm();
         orders.saveAndFlush(order);
+    }
+
+    private void onSeatConfirmFailed(MessageEnvelope<?> envelope, SeatConfirmFailed event) {
+        Order order = find(event.orderId());
+        if (order.getStatus() != OrderStatus.AWAITING_PAYMENT) {
+            ignore(envelope, order);
+            return;
+        }
+        cancelAndRefund(envelope, order, CancelReason.SEAT_LOST);
+    }
+
+    private void onSeatHoldExpired(MessageEnvelope<?> envelope, SeatHoldExpired event) {
+        Order order = find(event.orderId());
+        if (order.getStatus() != OrderStatus.AWAITING_PAYMENT) {
+            ignore(envelope, order);
+            return;
+        }
+        if (order.isPaymentCompleted()) {
+            ignore(envelope, order, "the payment completed already, so the confirm of the seat decides");
+            return;
+        }
+        cancelAndRefund(envelope, order, CancelReason.HOLD_EXPIRED);
+    }
+
+    private void cancelAndRefund(MessageEnvelope<?> envelope, Order order, CancelReason reason) {
+        order.cancel(reason);
+        orders.saveAndFlush(order);
+        send(envelope, Topics.PAYMENT_COMMANDS, order, MessageTypes.CANCEL_PAYMENT_COMMAND,
+            new CancelPaymentCommand(order.getId(), order.getId()));
     }
 
     private Order find(UUID orderId) {

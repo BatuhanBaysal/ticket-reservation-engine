@@ -64,15 +64,15 @@ class OrderSagaTest {
             Arguments.of(Named.of("SeatHoldRejected", seatHoldRejected(UNKNOWN_ORDER_ID))),
             Arguments.of(Named.of("PaymentCompleted", paymentCompleted(UNKNOWN_ORDER_ID))),
             Arguments.of(Named.of("PaymentDeclined", paymentDeclined(UNKNOWN_ORDER_ID))),
-            Arguments.of(Named.of("SeatConfirmed", seatConfirmed(UNKNOWN_ORDER_ID))));
+            Arguments.of(Named.of("SeatConfirmed", seatConfirmed(UNKNOWN_ORDER_ID))),
+            Arguments.of(Named.of("SeatConfirmFailed", envelope(MessageTypes.SEAT_CONFIRM_FAILED,
+                new SeatConfirmFailed(UNKNOWN_ORDER_ID, "evt-001", "A-12", SeatConfirmFailed.SEAT_TAKEN)))),
+            Arguments.of(Named.of("SeatHoldExpired", envelope(MessageTypes.SEAT_HOLD_EXPIRED,
+                new SeatHoldExpired(UNKNOWN_ORDER_ID, "evt-001", "A-12")))));
     }
 
     static Stream<Arguments> unhandledPayloads() {
         return Stream.of(
-            Arguments.of(Named.of("SeatConfirmFailed", envelope(MessageTypes.SEAT_CONFIRM_FAILED,
-                new SeatConfirmFailed(UNKNOWN_ORDER_ID, "evt-001", "A-12", SeatConfirmFailed.SEAT_TAKEN)))),
-            Arguments.of(Named.of("SeatHoldExpired", envelope(MessageTypes.SEAT_HOLD_EXPIRED,
-                new SeatHoldExpired(UNKNOWN_ORDER_ID, "evt-001", "A-12")))),
             Arguments.of(Named.of("HoldSeatCommand", envelope(MessageTypes.HOLD_SEAT_COMMAND,
                 new HoldSeatCommand(UNKNOWN_ORDER_ID, "evt-001", "A-12")))));
     }

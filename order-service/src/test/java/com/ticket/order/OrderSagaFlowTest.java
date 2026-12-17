@@ -9,12 +9,7 @@ import com.ticket.events.MessageCodec;
 import com.ticket.events.MessageEnvelope;
 import com.ticket.events.MessageTypes;
 import com.ticket.events.Topics;
-import com.ticket.events.inventory.ConfirmSeatCommand;
-import com.ticket.events.inventory.ReleaseSeatCommand;
-import com.ticket.events.inventory.SeatConfirmed;
-import com.ticket.events.inventory.SeatHeld;
-import com.ticket.events.inventory.SeatHoldExpired;
-import com.ticket.events.inventory.SeatHoldRejected;
+import com.ticket.events.inventory.*;
 import com.ticket.events.payment.PaymentCompleted;
 import com.ticket.events.payment.PaymentDeclined;
 import com.ticket.events.payment.ProcessPaymentCommand;
@@ -386,19 +381,19 @@ class OrderSagaFlowTest {
     @Test
     void throwsForAPayloadItDoesNotHandle() {
         Order order = pendingOrder();
-        MessageEnvelope<SeatHoldExpired> message = envelope(MessageTypes.SEAT_HOLD_EXPIRED,
-            new SeatHoldExpired(order.getId(), "evt-001", "A-12"));
+        MessageEnvelope<HoldSeatCommand> message = envelope(MessageTypes.HOLD_SEAT_COMMAND,
+            new HoldSeatCommand(order.getId(), "evt-001", "A-12"));
 
         assertThatThrownBy(() -> processor.process(message))
             .isInstanceOf(UnsupportedMessageException.class)
-            .hasMessageContaining(MessageTypes.SEAT_HOLD_EXPIRED);
+            .hasMessageContaining(MessageTypes.HOLD_SEAT_COMMAND);
     }
 
     @Test
     void leavesNoInboxRowForAPayloadItDoesNotHandle() {
         Order order = pendingOrder();
-        MessageEnvelope<SeatHoldExpired> message = envelope(MessageTypes.SEAT_HOLD_EXPIRED,
-            new SeatHoldExpired(order.getId(), "evt-001", "A-12"));
+        MessageEnvelope<HoldSeatCommand> message = envelope(MessageTypes.HOLD_SEAT_COMMAND,
+            new HoldSeatCommand(order.getId(), "evt-001", "A-12"));
         catchThrowable(() -> processor.process(message));
 
         Long rows = inboxRows();
