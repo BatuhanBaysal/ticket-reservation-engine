@@ -23,7 +23,7 @@ class HappyPathSystemTest {
     private static final String CORRELATION_ID = "c-system-happy";
     private static final Duration WAIT = Duration.ofSeconds(90);
 
-    private final SystemStack stack = SystemStacks.of(Settings.defaults());
+    private final SystemStack stack = SystemStacks.of(SystemSettings.fast());
     private final OrderClient client = new OrderClient(stack);
 
     private String seatId;
