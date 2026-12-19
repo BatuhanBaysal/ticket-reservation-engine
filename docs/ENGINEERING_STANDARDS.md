@@ -70,6 +70,7 @@ Rules every module follows. A rule is **Planned** until the first module applies
 - A failure test throws after the state change, from a handler that wraps the real one, so the rollback of the state, the inbox row and the outbox row is checked in a real transaction.
 - A test that proves a gate or a cache counts the calls that reach the database.
 - A flow test through a real broker plays the services that do not exist yet with a test consumer. The test consumer reads and writes messages with `MessageCodec` only, so the test also proves the contract.
+- A system test runs the real services in containers built from their Dockerfiles, and inserts its own data. It does not rely on sample data or on another test. A setting that it changes is a normal setting of the service, given as an environment variable.
 - A test of a broker outage pauses the Kafka container with Docker, so its port does not change. A test that needs Kafka has its own container and its own context.
 - JaCoCo reports coverage. There is no percentage gate. The tests above are the quality bar.
 
