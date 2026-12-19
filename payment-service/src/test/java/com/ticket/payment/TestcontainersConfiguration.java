@@ -19,6 +19,6 @@ class TestcontainersConfiguration {
     @Bean
     @ServiceConnection
     KafkaContainer kafkaContainer() {
-        return new KafkaContainer("apache/kafka:4.2.0");
+        return new KafkaContainer("apache/kafka:4.2.0").withEnv("KAFKA_HEAP_OPTS", "-Xmx384m -Xms128m");
     }
 }
