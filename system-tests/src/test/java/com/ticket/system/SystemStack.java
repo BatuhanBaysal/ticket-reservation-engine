@@ -34,6 +34,10 @@ final class SystemStack implements AutoCloseable {
     private static final String USER = "ticket";
     private static final String PASSWORD = "ticket";
     private static final int POSTGRES_PORT = 5432;
+    private static final int STOP_TIMEOUT_SECONDS = 30;
+    private static final String JAVA_OPTIONS = "-Xmx300m -XX:TieredStopAtLevel=1"
+        + " -Dspring.kafka.consumer.properties.session.timeout.ms=6000"
+        + " -Dspring.kafka.consumer.properties.heartbeat.interval.ms=2000";
 
     private final Network network = Network.newNetwork();
     private final PostgreSQLContainer postgres = new PostgreSQLContainer(DockerImageName.parse("postgres:17-alpine"))
@@ -49,7 +53,8 @@ final class SystemStack implements AutoCloseable {
         .waitingFor(Wait.forLogMessage(".*Ready to accept connections.*\\n", 1));
     private final KafkaContainer kafka = new KafkaContainer(DockerImageName.parse(KAFKA_IMAGE))
         .withNetwork(network)
-        .withNetworkAliases("kafka");
+        .withNetworkAliases("kafka")
+        .withEnv("KAFKA_HEAP_OPTS", "-Xmx384m -Xms128m");
     private final Map<Service, GenericContainer<?>> services = new EnumMap<>(Service.class);
     private final Map<Service, Map<String, String>> overrides = new EnumMap<>(Service.class);
     private final HttpClient http = HttpClient.newHttpClient();
@@ -75,7 +80,7 @@ final class SystemStack implements AutoCloseable {
 
     synchronized void restart(Service service, String property, String value) {
         overrides.get(service).put(property, value);
-        services.get(service).stop();
+        stopGracefully(services.get(service));
         GenericContainer<?> fresh = serviceContainer(service);
         services.put(service, fresh);
         try {
@@ -84,6 +89,18 @@ final class SystemStack implements AutoCloseable {
             throw new IllegalStateException("The service " + service.serviceName() + " did not restart:\n"
                 + logsOf(service), e);
         }
+    }
+
+    private static void stopGracefully(GenericContainer<?> container) {
+        try {
+            container.getDockerClient()
+                .stopContainerCmd(container.getContainerId())
+                .withTimeout(STOP_TIMEOUT_SECONDS)
+                .exec();
+        } catch (RuntimeException e) {
+            LOGGER.warn("The service did not stop gracefully: {}", e.getMessage());
+        }
+        container.stop();
     }
 
     String url(Service service) {
@@ -185,7 +202,7 @@ final class SystemStack implements AutoCloseable {
             .withEnv("POSTGRES_PASSWORD", PASSWORD)
             .withEnv(service.databaseVariable(), service.database())
             .withEnv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9093")
-            .withEnv("JAVA_TOOL_OPTIONS", "-Xmx300m -XX:TieredStopAtLevel=1")
+            .withEnv("JAVA_TOOL_OPTIONS", JAVA_OPTIONS)
             .waitingFor(Wait.forHttp("/actuator/health")
                 .forPort(service.port())
                 .forStatusCode(200)
