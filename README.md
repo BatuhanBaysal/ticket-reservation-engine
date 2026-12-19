@@ -121,7 +121,7 @@ Measured by the tests with `mvn clean verify`. Each concurrency test runs 20 rou
 
 ### Requirements
 
-Java 21, Maven 3.9 and Docker. The tests start PostgreSQL, Redis and Kafka with Testcontainers, so Docker must be running when you run `mvn clean verify`.
+Java 21, Maven 3.9 and Docker. The tests start PostgreSQL, Redis and Kafka with Testcontainers. The system tests also build the three services as images with `docker build`. So Docker must be running and the `docker` command must work when you run `mvn clean verify`. The first run builds the images and takes several minutes.
 
 ### Build and start the infrastructure
 

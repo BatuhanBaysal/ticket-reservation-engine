@@ -1,6 +1,6 @@
 # Architecture
 
-Status: the message contracts, the seat table and rules, the order table, the payment table, the outbox, the inbox, the order API and the saga steps 1, 2, 2a, 3, 3a and 4 describe code that exists. Everything else is **Planned**, except where a decision record is linked.
+Status: the message contracts, the seat table and rules, the order table, the payment table, the outbox, the inbox, the order API, the saga and the system test module describe code that exists. Everything else is **Planned**, except where a decision record is linked.
 
 ## Services
 
@@ -787,6 +787,22 @@ Two commands with the same key at the same moment create one payment: the unique
 A repeated cancel repeats its outcome. A `DECLINED` payment has no charge, so its outcome is `CANCELLED`. After a refund or a cancel, a `ProcessPaymentCommand` with the same key charges nothing (see Payment handler).
 
 When two transactions change one payment, for example two cancels, or a cancel and a charge with the same key, the version or the unique key decides. The loser rolls back and its new attempt finds the stored payment.
+
+## System tests
+
+The module `system-tests` runs the three services in containers and tests the flows across them. The services cannot run in one JVM test, because their resources have the same names.
+
+`SystemStack` starts these containers on one network:
+
+- PostgreSQL (`postgres`) with the three databases, created after the start.
+- Redis (`redis`) and Kafka (`kafka`, the services use `kafka:9093`).
+- `inventory-service`, `order-service` and `payment-service`, built from their Dockerfiles.
+
+The images are built with `docker build` and the root of the repository as context, once for each run, the three in parallel. The image builder of Testcontainers cannot be used: the Dockerfiles use BuildKit cache mounts. The services run without a profile, so the Liquibase context is `default` and a test inserts its own seats.
+
+A setting of a service is an environment variable. The name follows the rule of Spring Boot: `order.payment-retry.timeout` is `ORDER_PAYMENTRETRY_TIMEOUT`. A stack starts once for each distinct set of `Settings` and is reused by the test classes with the same set. `restart` replaces the container of one service with a new setting and leaves the others alone.
+
+`HappyPathSystemTest` checks an order that ends `CONFIRMED`, the seat that is `SOLD`, one payment that is `CHARGED`, the correlation id of the request in the 6 outbox messages of the three services, and the change of one setting. **Planned:** the required tests 8, 9 and 10 on this stack, in `v0.4.0`.
 
 ## Decision records
 
