@@ -71,6 +71,7 @@ Rules every module follows. A rule is **Planned** until the first module applies
 - A test that proves a gate or a cache counts the calls that reach the database.
 - A flow test through a real broker plays the services that do not exist yet with a test consumer. The test consumer reads and writes messages with `MessageCodec` only, so the test also proves the contract.
 - A system test runs the real services in containers built from their Dockerfiles, and inserts its own data. It does not rely on sample data or on another test. A setting that it changes is a normal setting of the service, given as an environment variable.
+- A system test waits for a state with a time limit and checks the state in the databases of the services. It never waits with a fixed sleep.
 - A test of a broker outage pauses the Kafka container with Docker, so its port does not change. A test that needs Kafka has its own container and its own context.
 - JaCoCo reports coverage. There is no percentage gate. The tests above are the quality bar.
 
