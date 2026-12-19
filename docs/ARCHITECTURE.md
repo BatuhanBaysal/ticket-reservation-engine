@@ -800,9 +800,21 @@ The module `system-tests` runs the three services in containers and tests the fl
 
 The images are built with `docker build` and the root of the repository as context, once for each run, the three in parallel. The image builder of Testcontainers cannot be used: the Dockerfiles use BuildKit cache mounts. The services run without a profile, so the Liquibase context is `default` and a test inserts its own seats.
 
-A setting of a service is an environment variable. The name follows the rule of Spring Boot: `order.payment-retry.timeout` is `ORDER_PAYMENTRETRY_TIMEOUT`. A stack starts once for each distinct set of `Settings` and is reused by the test classes with the same set. `restart` replaces the container of one service with a new setting and leaves the others alone.
+A setting of a service is an environment variable. The name follows the rule of Spring Boot: `order.payment-retry.timeout` is `ORDER_PAYMENTRETRY_TIMEOUT`. A stack starts once for each distinct set of `Settings` and is reused by the test classes with the same set. `restart` replaces the container of one service with a new setting and leaves the others alone. The old container stops with a signal, so its Kafka consumer leaves the group at once and the new one takes the partitions in seconds. A killed container would keep them until the session timeout. The services run with a session timeout of 6 seconds in the stack.
 
-`HappyPathSystemTest` checks an order that ends `CONFIRMED`, the seat that is `SOLD`, one payment that is `CHARGED`, the correlation id of the request in the 6 outbox messages of the three services, and the change of one setting. **Planned:** the required tests 8, 9 and 10 on this stack, in `v0.4.0`.
+All system tests use the set `SystemSettings.fast()`: the payment timeout is 8 seconds and the job interval 1 second, so that a scenario takes seconds instead of minutes. They share one stack.
+
+`HappyPathSystemTest` checks an order that ends `CONFIRMED`, the seat that is `SOLD`, one payment that is `CHARGED`, the correlation id of the request in the 6 outbox messages of the three services, and the change of one setting.
+
+`PaymentSystemTest` tests the required tests 8 and 9. Each scenario restarts payment-service with a simulator mode, inserts its own seat and creates its own order. The test reads the order, the seat, the payment and the outbox tables of the three services:
+
+| Mode            | Order                                            | Seat and payment                          |
+|:----------------|:-------------------------------------------------|:------------------------------------------|
+| `LOST_RESPONSE` | `CONFIRMED` after 2 attempts                     | seat `SOLD`, one `CHARGED` payment        |
+| `NO_REPLY`      | `CANCELLED(PAYMENT_UNRESOLVED)` after 3 attempts | seat `AVAILABLE`, payment `REFUNDED`      |
+| `DECLINE`       | `CANCELLED(PAYMENT_DECLINED)` after 1 attempt    | seat `AVAILABLE`, payment `DECLINED`      |
+
+With `LOST_RESPONSE` the order sends `ProcessPaymentCommand` twice and the payment publishes one `PaymentCompleted`. With `NO_REPLY` the order sends it three times, then `ReleaseSeatCommand` and `CancelPaymentCommand`, and no charge remains. **Planned:** the paths of a seat that is lost, a hold that expires and a late payment (required test 10), in `v0.4.0`.
 
 ## Decision records
 
