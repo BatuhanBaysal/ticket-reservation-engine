@@ -14,9 +14,9 @@ Stack: Java 21, Spring Boot 4.1, Apache Kafka, PostgreSQL, Redis.
 
 - **One holder per seat under contention.** One conditional SQL UPDATE decides. Redis only rejects losers early ([ADR-001](docs/adr/ADR-001-seat-hold.md)). Test: 100 concurrent holds give 1 holder, with and without Redis. Numbers: [Measured results](#measured-results).
 - **One order per `Idempotency-Key`.** A unique key on the order decides ([ADR-007](docs/adr/ADR-007-order-api.md)). Test: 20 concurrent requests with the same key give 1 order. Numbers: [Measured results](#measured-results).
-- **One charge per payment request** (Planned). A unique `payment_request_id` and a stored result ([ADR-004](docs/adr/ADR-004-payment-timeout.md)). Test: a lost response gives 1 charge.
-- **No lost or duplicate side effects** (`payment-service` is **Planned**). Transactional outbox and an inbox table in `inventory-service` and `order-service` ([ADR-003](docs/adr/ADR-003-outbox-and-inbox.md)). Test: the same message twice gives 1 effect.
-- **Every failure ends in a clean state** (partly tested). Orchestrated saga with compensation ([ADR-002](docs/adr/ADR-002-orchestrated-saga.md)). Built: the happy path, 2 cancellations and the 4 compensation paths. **Planned:** the test of the compensation paths across the three services.
+- **One charge per payment request.** A unique `payment_request_id` and a stored result ([ADR-004](docs/adr/ADR-004-payment-timeout.md)). Test: the same request twice, also at the same moment, gives 1 charge, and a lost response gives 1 charge. Numbers: [Measured results](#measured-results).
+- **No lost or duplicate side effects.** Transactional outbox and an inbox table in `inventory-service`, `order-service` and `payment-service` ([ADR-003](docs/adr/ADR-003-outbox-and-inbox.md)). Test: the same message twice gives 1 effect.
+- **Every failure ends in a clean state.** Orchestrated saga with compensation ([ADR-002](docs/adr/ADR-002-orchestrated-saga.md)). Test: the happy path and the compensation paths end in the final states of the order, the seat and the payment, with the three services in containers. Numbers: [Measured results](#measured-results).
 
 Full test list: [ENGINEERING_STANDARDS.md](docs/ENGINEERING_STANDARDS.md).
 
@@ -48,6 +48,7 @@ Details, state machines and data model: [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | `inventory-service` | Seat state, holds, confirm, release, hold expiry                  |
 | `order-service`     | Order API, saga state machine, retries                            |
 | `payment-service`   | Simulated payments, idempotent by key                             |
+| `system-tests`      | The three services in containers, tests across them               |
 | `api-gateway`       | Routing, rate limit, correlation id, internal secret              |
 
 ---
@@ -71,19 +72,25 @@ Details, state machines and data model: [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Measured results
 
-Measured by the tests with `mvn clean verify`. Each concurrency test runs 20 rounds on new data.
+Measured by the tests with `mvn clean verify`. Each concurrency test runs 20 rounds on new data. The system tests run the three services in containers.
 
-| Measurement                                      | Result                                       |
-|:-------------------------------------------------|:---------------------------------------------|
-| 100 concurrent holds, one seat, Redis gate on    | 1 holder, 99 rejected, 1 database update     |
-| 100 concurrent holds, one seat, Redis gate off   | 1 holder, 99 rejected, 100 database updates  |
-| Confirm and expiry at the same moment            | 1 winner in each of 200 rounds               |
-| 20 requests, same `Idempotency-Key`, same moment | 1 order and 1 command in each of 20 rounds   |
-| Same message twice, also at the same moment      | 1 effect, 1 event, 1 inbox row               |
-| Order flow through a real broker                 | `CONFIRMED` and 2 cancellations, as expected |
-| Broker paused, then running again                | Row stays unpublished, then it is published  |
-| Tests passing                                    | 1169                                         |
-| Hold latency p95, gate on vs off                 | Planned for `v0.6.0`                         |
+| Measurement                                      | Result                                                      |
+|:-------------------------------------------------|:------------------------------------------------------------|
+| 100 concurrent holds, one seat, Redis gate on    | 1 holder, 99 rejected, 1 database update                    |
+| 100 concurrent holds, one seat, Redis gate off   | 1 holder, 99 rejected, 100 database updates                 |
+| Confirm and expiry at the same moment            | 1 winner in each of 200 rounds                              |
+| 20 requests, same `Idempotency-Key`, same moment | 1 order and 1 command in each of 20 rounds                  |
+| Same message twice, also at the same moment      | 1 effect, 1 event, 1 inbox row                              |
+| Two payment commands, same key, same moment      | 1 payment and 1 charge in each of 20 rounds                 |
+| Charge and cancel at the same moment             | `REFUNDED` or `CANCELLED`, never `CHARGED`, 20 rounds       |
+| Two payment completions at the same moment       | 1 `ConfirmSeatCommand` in each of 20 rounds                 |
+| Order flow through a real broker                 | `CONFIRMED` and 2 cancellations, as expected                |
+| Broker paused, then running again                | Row stays unpublished, then it is published                 |
+| Lost payment reply, three services               | `CONFIRMED` after 1 retry, 1 charge                         |
+| No payment reply, three services                 | `CANCELLED` after 3 attempts, seat free, payment `REFUNDED` |
+| Seat lost, hold expired, late payment            | `CANCELLED`, payment `REFUNDED`, no charge left             |
+| Tests passing                                    | 2035                                                        |
+| Hold latency p95, gate on vs off                 | Planned for `v0.6.0`                                        |
 
 ---
 
@@ -106,7 +113,8 @@ Measured by the tests with `mvn clean verify`. Each concurrency test runs 20 rou
 
 - No authentication. The customer id is a request header and anyone with an order id can read the order ([ADR-007](docs/adr/ADR-007-order-api.md)).
 - Dead-letter topics have no reader and there is no replay. The inbox is not cleaned up ([ADR-008](docs/adr/ADR-008-messaging-infrastructure.md)).
-- `payment-service` is a simulator. There is no real payment provider and no reconciliation job.
+- `payment-service` is a simulator. There is no real payment provider and no reconciliation job. A charge with an unknown result is refunded after 3 attempts, about 90 seconds ([ADR-004](docs/adr/ADR-004-payment-timeout.md)).
+- The payment timeout and the 3 attempts are the same for all orders. The timeout is a setting (default 30 seconds), the attempts are fixed.
 - One Kafka broker, one Redis, one PostgreSQL container with three databases. No failover.
 - Each service runs as one instance. Two instances could send the rows of one order out of order ([ADR-008](docs/adr/ADR-008-messaging-infrastructure.md)).
 - The hold time is one value for all seats (default 10 minutes).
@@ -164,7 +172,7 @@ The OpenAPI description of order-service is JSON: `http://localhost:8081/v3/api-
 
 ### Try it
 
-Start the infrastructure, `inventory-service` and `order-service` as above. The `local` profile of `inventory-service` creates the event `evt-demo` with the seats `A-1` to `A-20`.
+Start the infrastructure and the three services as above. The `local` profile of `inventory-service` creates the event `evt-demo` with the seats `A-1` to `A-20`.
 
 Create an order:
 
@@ -182,16 +190,32 @@ The answer is `202` with the order id and a `Location` header. Read the order:
 curl -i http://localhost:8081/orders/<orderId>
 ```
 
-After a few seconds the status is `AWAITING_PAYMENT` with the amount `49.9000`. The seat is held:
+After a few seconds the status is `CONFIRMED` with the amount `49.9000`. The seat is sold and one payment is charged:
 
 ```bash
 docker compose --env-file .env \
   -f infra/docker-compose.yml exec postgres \
   psql -U ticket -d inventory_db \
   -c "SELECT seat_id, status FROM seat_inventory WHERE status <> 'AVAILABLE'"
+docker compose --env-file .env \
+  -f infra/docker-compose.yml exec postgres \
+  psql -U ticket -d payment_db \
+  -c "SELECT order_id, status FROM payment"
 ```
 
-The order stops here, because `payment-service` does not read `payment.commands` yet. Send the first request again with the same `Idempotency-Key`: the answer has the same order id and no second order exists.
+Send the first request again with the same `Idempotency-Key`: the answer has the same order id, and there is no second order and no second charge.
+
+To see a compensation, stop `payment-service` and start it again with a simulator mode:
+
+```bash
+PAYMENT_SIMULATOR_MODE=NO_REPLY \
+  mvn -pl payment-service spring-boot:run \
+  -Dspring-boot.run.profiles=local
+```
+
+Create an order for the seat `A-2` with a new `Idempotency-Key`. The payment is charged and no reply is sent. About 90 seconds later the order is `CANCELLED` with the reason `PAYMENT_UNRESOLVED`, the seat is `AVAILABLE` again and the payment is `REFUNDED`.
+
+The modes are `SUCCESS` (default), `DECLINE`, `LOST_RESPONSE` and `NO_REPLY`. With `LOST_RESPONSE` the first reply is lost and the retry gets the stored result: the order is `CONFIRMED` after about 30 seconds, with one charge.
 
 To start again, stop the services and delete the data with `down -v` (see Stop).
 
