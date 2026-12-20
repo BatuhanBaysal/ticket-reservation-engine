@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ---
 
 ## [Unreleased]
+
+---
+
+## [0.4.0] - 2026-12-20
 ### Added
 - Payment table `payment` in `payment-service` with a constraint for every payment state and a unique `payment_request_id`, and the `Payment` entity that allows only the legal state changes
 - Inbox table `processed_message`, `InboxProcessor` and the Kafka consumer of `payment-service`: a command on `payment.commands` reaches a handler once per message id, a version conflict and a unique key conflict are retried up to 3 times, and a failing message goes to `payment.commands.dlt`. Until the payment handler exists a handler only logs the messages
@@ -114,7 +118,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `inventory-service` skeleton: Spring Boot application with PostgreSQL, Redis, a Liquibase baseline, a health endpoint, a Dockerfile and a Testcontainers smoke test
 - `order-service` and `payment-service` skeletons: Spring Boot applications with PostgreSQL, Kafka producer and consumer settings, a Liquibase baseline, a health endpoint, Dockerfiles and Testcontainers smoke tests
 
-[Unreleased]: https://github.com/BatuhanBaysal/ticket-reservation-engine/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/BatuhanBaysal/ticket-reservation-engine/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/BatuhanBaysal/ticket-reservation-engine/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/BatuhanBaysal/ticket-reservation-engine/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/BatuhanBaysal/ticket-reservation-engine/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/BatuhanBaysal/ticket-reservation-engine/compare/v0.0.1...v0.1.0
