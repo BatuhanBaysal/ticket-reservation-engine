@@ -79,7 +79,11 @@ final class SystemStack implements AutoCloseable {
     }
 
     synchronized void restart(Service service, String property, String value) {
-        overrides.get(service).put(property, value);
+        restart(service, Map.of(property, value));
+    }
+
+    synchronized void restart(Service service, Map<String, String> changes) {
+        overrides.get(service).putAll(changes);
         stopGracefully(services.get(service));
         GenericContainer<?> fresh = serviceContainer(service);
         services.put(service, fresh);
@@ -101,6 +105,23 @@ final class SystemStack implements AutoCloseable {
             LOGGER.warn("The service did not stop gracefully: {}", e.getMessage());
         }
         container.stop();
+    }
+
+    void publish(String topic, String key, String json) {
+        String command = "echo '" + key + "|" + json + "' | /opt/kafka/bin/kafka-console-producer.sh"
+            + " --bootstrap-server kafka:9093 --topic " + topic
+            + " --property parse.key=true --property 'key.separator=|'";
+        try {
+            Container.ExecResult result = kafka.execInContainer("sh", "-c", command);
+            if (result.getExitCode() != 0) {
+                throw new IllegalStateException("The message was not published: " + result.getStderr());
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("The message was not published", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while publishing", e);
+        }
     }
 
     String url(Service service) {
