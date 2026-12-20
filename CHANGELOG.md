@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Steps 4a and 5 of the saga in `order-service`: `SeatConfirmFailed` sends `CancelPaymentCommand` and ends the order `CANCELLED(SEAT_LOST)`, and `SeatHoldExpired` does the same with `CANCELLED(HOLD_EXPIRED)` while the payment has not completed. After the payment completed, `SeatHoldExpired` is ignored and the confirm of the seat decides. The saga is complete and the two events no longer go to the dead-letter topic
 - Module `system-tests`: it builds the three services from their Dockerfiles with `docker build` and runs them with PostgreSQL, Kafka and Redis in containers on one network. A helper changes a setting of one service without changing the others. The first test checks the happy path across the services: the order is `CONFIRMED`, the seat is `SOLD`, one payment is `CHARGED` and the correlation id is in every message
 - System tests of the payment: with the three services in containers, `LOST_RESPONSE` ends `CONFIRMED` after one retry with one charge, `NO_REPLY` ends `CANCELLED(PAYMENT_UNRESOLVED)` after 3 attempts with no charge left, and `DECLINE` ends `CANCELLED(PAYMENT_DECLINED)` with the seat available again. A scenario takes seconds, because the system tests run with a payment timeout of 8 seconds
+- System tests of the compensation paths: a seat that is lost (`CANCELLED(SEAT_LOST)`), a hold that expires (`CANCELLED(HOLD_EXPIRED)`) and a late payment, each with the payment `REFUNDED`. The final states of the three services for every path are in `docs/ARCHITECTURE.md`
 
 ### Changed
 - ADR-004 records the column `version` and the amount rule of a cancelled payment
@@ -33,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - README: the saga limitation is removed and the guarantee of a clean state lists the compensation paths as built
 - The Dockerfile of `payment-service` exposes the port `8083`
 - Requirements of the README: the system tests need the `docker` command
+- The system tests stop a restarted service with a signal, and the Kafka containers of the tests have a heap limit of 384 MB
+- README: the payment service in "Try it" with the simulator modes, the results of this milestone, the guarantees and the Known limitations
 
 ---
 

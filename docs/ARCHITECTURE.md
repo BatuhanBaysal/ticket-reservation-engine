@@ -814,7 +814,29 @@ All system tests use the set `SystemSettings.fast()`: the payment timeout is 8 s
 | `NO_REPLY`      | `CANCELLED(PAYMENT_UNRESOLVED)` after 3 attempts | seat `AVAILABLE`, payment `REFUNDED`      |
 | `DECLINE`       | `CANCELLED(PAYMENT_DECLINED)` after 1 attempt    | seat `AVAILABLE`, payment `DECLINED`      |
 
-With `LOST_RESPONSE` the order sends `ProcessPaymentCommand` twice and the payment publishes one `PaymentCompleted`. With `NO_REPLY` the order sends it three times, then `ReleaseSeatCommand` and `CancelPaymentCommand`, and no charge remains. **Planned:** the paths of a seat that is lost, a hold that expires and a late payment (required test 10), in `v0.4.0`.
+With `LOST_RESPONSE` the order sends `ProcessPaymentCommand` twice and the payment publishes one `PaymentCompleted`. With `NO_REPLY` the order sends it three times, then `ReleaseSeatCommand` and `CancelPaymentCommand`, and no charge remains.
+
+`CompensationSystemTest` tests the other paths of the required test 10:
+
+- **Seat lost (4a):** the payment reply comes after a retry, and the test gives the seat to another order in the database in the meantime. The confirm fails with `SEAT_TAKEN`.
+- **Hold expired (5):** inventory-service runs with a hold of 6 seconds and the payment gives no reply.
+- **Late payment:** the order is cancelled while its payment is charged, and the test sends a `PaymentCompleted` to `payment.events`.
+
+### Final states
+
+The states of the three services at the end of every path:
+
+| Path             | Order and seat                                    | Payment            |
+|:-----------------|:--------------------------------------------------|:-------------------|
+| Happy path       | `CONFIRMED`, seat `SOLD`                          | `CHARGED`          |
+| `LOST_RESPONSE`  | `CONFIRMED` after 2 attempts, seat `SOLD`         | `CHARGED`, one row |
+| Declined (3a)    | `CANCELLED(PAYMENT_DECLINED)`, seat `AVAILABLE`   | `DECLINED`         |
+| No reply (3b)    | `CANCELLED(PAYMENT_UNRESOLVED)`, seat `AVAILABLE` | `REFUNDED`         |
+| Seat lost (4a)   | `CANCELLED(SEAT_LOST)`, seat with the other order | `REFUNDED`         |
+| Hold expired (5) | `CANCELLED(HOLD_EXPIRED)`, seat `AVAILABLE`       | `REFUNDED`         |
+| Late payment     | `CANCELLED`, seat `AVAILABLE`                     | `REFUNDED`         |
+
+In no path a charge remains for an order that is not confirmed.
 
 ## Decision records
 
