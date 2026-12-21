@@ -1,6 +1,6 @@
 # Architecture
 
-Status: the message contracts, the seat table and rules, the order table, the payment table, the outbox, the inbox, the order API, the saga and the system test module describe code that exists. Everything else is **Planned**, except where a decision record is linked.
+Status: the message contracts, the seat table and rules, the order table, the payment table, the outbox, the inbox, the order API, the saga, the system test module and the route of the api-gateway describe code that exists. Everything else is **Planned**, except where a decision record is linked.
 
 ## Services
 
@@ -10,7 +10,7 @@ Status: the message contracts, the seat table and rules, the order table, the pa
 | `inventory-service` | Seat state, holds, confirm, release, expiry. [ADR-001](adr/ADR-001-seat-hold.md) | PostgreSQL `inventory_db`, Redis |
 | `order-service`     | Order API, saga orchestration. [ADR-002](adr/ADR-002-orchestrated-saga.md)       | PostgreSQL `order_db`            |
 | `payment-service`   | Simulated payments, idempotent by key. [ADR-004](adr/ADR-004-payment-timeout.md) | PostgreSQL `payment_db`          |
-| `api-gateway`       | Routing, rate limit, correlation id, internal secret.                            | Redis                            |
+| `api-gateway`       | Entry point, route to order-service. [ADR-009](adr/ADR-009-api-gateway.md)       | none                             |
 
 Every service that publishes messages has an outbox and an inbox ([ADR-003](adr/ADR-003-outbox-and-inbox.md)).
 
@@ -38,9 +38,10 @@ Compensation paths (details in ADR-002 and ADR-004):
 |:-----------------------------------------|:--------------------------------------------------------------|
 | `SeatHoldRejected`                       | `CANCELLED(SEAT_UNAVAILABLE)`                                 |
 | `PaymentDeclined`                        | release seat, `CANCELLED(PAYMENT_DECLINED)`                   |
-| `SeatHoldExpired` while awaiting payment | cancel payment, `CANCELLED(HOLD_EXPIRED)`                     |
+| `SeatHoldExpired`, payment not completed | cancel payment, `CANCELLED(HOLD_EXPIRED)`                     |
 | `SeatConfirmFailed`                      | refund, `CANCELLED(SEAT_LOST)`                                |
 | No payment reply after 3 attempts        | release seat, cancel payment, `CANCELLED(PAYMENT_UNRESOLVED)` |
+| Late `PaymentCompleted`, order cancelled | cancel payment, the customer is refunded                      |
 
 Saga steps by milestone ([ADR-002](adr/ADR-002-orchestrated-saga.md)):
 
@@ -179,7 +180,7 @@ erDiagram
         numeric price
         bigint version
     }
-        PAYMENT {
+    PAYMENT {
         uuid id PK
         uuid payment_request_id UK
         uuid order_id
@@ -189,7 +190,7 @@ erDiagram
         timestamptz updated_at
         bigint version
     }
-        OUTBOX_EVENT {
+    OUTBOX_EVENT {
         uuid id PK
         text topic
         text message_key
@@ -596,7 +597,7 @@ The correlation id comes from the filter (see Correlation id). It becomes the co
 
 Every error is a `ProblemDetail` (`application/problem+json`) from `ApiExceptionHandler`:
 
-| Status | Cause                                              || Status | Cause                                         |
+| Status | Cause                                         |
 |:-------|:----------------------------------------------|
 | `400`  | Missing or invalid header or body, invalid id |
 | `404`  | The order id is not known                     |
@@ -664,7 +665,7 @@ The actuator still exposes only `health`.
 | `SeatHoldExpired` (5)               | `CANCELLED(HOLD_EXPIRED)`     | `CancelPaymentCommand`  |
 | `PaymentCancelled`                  | none                          | none                    |
 
-On `SeatHeld` the price becomes the amount, the payment deadline is one timeout ahead (30 seconds by default) and the attempts are 1. The payment request id is the order id. The commands keep the correlation id of the event and use the order id as key. `ProcessPaymentCommand` goes to `payment.commands`, the other two go to `inventory.commands`.
+On `SeatHeld` the price becomes the amount, the payment deadline is one timeout ahead (30 seconds by default) and the attempts are 1. The payment request id is the order id. The commands keep the correlation id of the event and use the order id as key. `ProcessPaymentCommand` and `CancelPaymentCommand` go to `payment.commands`, `ConfirmSeatCommand` and `ReleaseSeatCommand` go to `inventory.commands`.
 
 `SeatHeld` and `SeatHoldRejected` need a `PENDING` order. `PaymentDeclined`, `SeatConfirmed`, `SeatConfirmFailed` and `SeatHoldExpired` need an order that is `AWAITING_PAYMENT`. `PaymentCompleted` needs an `AWAITING_PAYMENT` order too, except for a cancelled one (see below). A message that does not fit the state of the order changes nothing, writes no command and logs a warning. The message still counts as processed.
 
@@ -720,7 +721,7 @@ The saga uses the same timeout for the first deadline. The `test` profile turns 
 | `NO_PAYMENT` | `SeatHeld`, no answer to the payment            |
 | `DUPLICATED` | every answer twice, with the same message id    |
 
-The orders end `CONFIRMED`, `CANCELLED(SEAT_UNAVAILABLE)` and `CANCELLED(PAYMENT_DECLINED)`, or stay `AWAITING_PAYMENT`. With every event twice an order still writes one command for each step. The same `Idempotency-Key` twice sends one `HoldSeatCommand`. This is a part of required test 10. **Planned:** the 4 compensation paths, in `v0.4.0`.
+The orders end `CONFIRMED`, `CANCELLED(SEAT_UNAVAILABLE)` and `CANCELLED(PAYMENT_DECLINED)`, or stay `AWAITING_PAYMENT`. With every event twice an order still writes one command for each step. The same `Idempotency-Key` twice sends one `HoldSeatCommand`. This is a part of required test 10. The compensation paths are tested in System tests.
 
 ## Payment consumer
 
@@ -788,6 +789,29 @@ A repeated cancel repeats its outcome. A `DECLINED` payment has no charge, so it
 
 When two transactions change one payment, for example two cancels, or a cancel and a charge with the same key, the version or the unique key decides. The loser rolls back and its new attempt finds the stored payment.
 
+## API gateway
+
+`api-gateway` is the entry point of the system ([ADR-009](adr/ADR-009-api-gateway.md)). It is a Spring Cloud Gateway server on WebFlux, port 8080. It has no database and no business logic: routes, filters and settings only.
+
+```mermaid
+flowchart LR
+    client([client]) --> gateway["api-gateway :8080"]
+    gateway -->|"/api/orders/**"| order["order-service :8081"]
+```
+
+One route sends `/api/orders/**` to order-service, for the methods `GET` and `POST`:
+
+| Client request         | Request to order-service |
+|:-----------------------|:-------------------------|
+| `POST /api/orders`     | `POST /orders`           |
+| `GET /api/orders/{id}` | `GET /orders/{id}`       |
+
+The prefix `/api` is removed. The method, the query, the body and the headers pass, and so does the answer. Only the `Location` header of the `202` changes: order-service answers `/orders/{id}` and the gateway answers `/api/orders/{id}`. The target is the setting `gateway.routes.order.uri` (environment variable `ORDER_SERVICE_URI`, default `http://localhost:8081`).
+
+Any other path or method has no route and answers `404`. inventory-service and payment-service have no route. The gateway exposes only `/actuator/health`.
+
+**Planned** in `v0.5.0`: the correlation id, the internal secret, the rate limit with Redis, and the error answers with timeouts.
+
 ## System tests
 
 The module `system-tests` runs the three services in containers and tests the flows across them. The services cannot run in one JVM test, because their resources have the same names.
@@ -850,3 +874,4 @@ In no path a charge remains for an order that is not confirmed.
 | [006](adr/ADR-006-message-wire-format.md)      | Messages are JSON text with a `type` field. Fields are only added. |
 | [007](adr/ADR-007-order-api.md)                | `POST /orders` answers 202. The same key returns the same order.   |
 | [008](adr/ADR-008-messaging-infrastructure.md) | One outbox and inbox copy per service. Failures go to `.dlt`.      |
+| [009](adr/ADR-009-api-gateway.md)              | One entry point. Internal secret, not JWT. Redis rate limit.       |

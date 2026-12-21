@@ -13,6 +13,8 @@ Rules every module follows. A rule is **Planned** until the first module applies
 - Config profiles: `local`, `test`. Secrets come from environment variables.
 - Actuator health endpoints. OpenAPI through springdoc 3.2.0, the version built on Boot 4.1 ([ADR-005](adr/ADR-005-scope-and-platform.md)). A newer springdoc line needs a newer Boot line.
 - One multi-stage Dockerfile per service.
+- `api-gateway` has no business logic and no database. It holds routes, filters and settings.
+- The settings of Spring Cloud Gateway use the namespace of the server, `spring.cloud.gateway.server.webflux`. A route under the old namespace is not bound and does not exist.
 - Correlation id in every log line (`correlationId` from the message envelope or request header).
 - Money: `NUMERIC(19, 4)` in the database, `BigDecimal` in code.
 - An optional dependency such as Redis never fails a request. The failure is logged as a warning and the request continues without it.

@@ -6,7 +6,7 @@ A backend for reserving event seats. The goal is that each seat is sold at most 
 
 Stack: Java 21, Spring Boot 4.1, Apache Kafka, PostgreSQL, Redis.
 
-> **Status:** `v0.4.0` released. What exists is listed in the [changelog](CHANGELOG.md). Next: `v0.5.0`, `api-gateway`. Everything below labeled **Planned** is not built.
+> **Status:** `v0.4.0` released. What exists is listed in the [changelog](CHANGELOG.md). In progress: `v0.5.0`, `api-gateway`. Everything below labeled **Planned** is not built.
 
 ---
 
@@ -49,7 +49,7 @@ Details, state machines and data model: [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | `order-service`     | Order API, saga state machine, retries                            |
 | `payment-service`   | Simulated payments, idempotent by key                             |
 | `system-tests`      | The three services in containers, tests across them               |
-| `api-gateway`       | Routing, rate limit, correlation id, internal secret              |
+| `api-gateway`       | Routing. **Planned:** correlation id, internal secret, rate limit |
 
 ---
 
@@ -62,7 +62,7 @@ Details, state machines and data model: [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | `v0.2.0`  | Seat hold, confirm, release, expiry. Concurrency tests                                                     |   ✅    |
 | `v0.3.0`  | Order API, idempotency key, saga (happy path and two cancellations), Kafka command handling, outbox, inbox |   ✅    |
 | `v0.4.0`  | Idempotent payment, simulator modes, remaining saga steps, compensation tests                              |   ✅    |
-| `v0.5.0`  | `api-gateway`: routing, rate limit, internal secret                                                        |   ⏳    |
+| `v0.5.0`  | `api-gateway`: routing, rate limit, internal secret                                                        |   🚧   |
 | `v0.6.0`  | Micrometer metrics, load test, `docs/BENCHMARKS.md`                                                        |   ⏳    |
 | `v1.0.0`  | ER diagram check, demo script, final Known limitations                                                     |   ⏳    |
 

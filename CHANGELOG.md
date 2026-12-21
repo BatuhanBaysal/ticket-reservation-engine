@@ -8,13 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ---
 
 ## [Unreleased]
+### Added
+- Module `api-gateway` (Spring Cloud Gateway on WebFlux, port 8080) with the route `/api/orders/**` to order-service: the prefix `/api` is removed, the method, the body and the headers pass, and the `Location` header of a `202` points to `/api/orders/{id}`. Any other path answers `404` and only `/actuator/health` is exposed
+- `docs/adr/ADR-009-api-gateway.md`: the route, the correlation id, the internal secret, the rate limit and the errors of the gateway
+
+### Changed
+- The Maven version of all modules is `0.5.0-SNAPSHOT`
+- ADR-005 records the Spring Cloud release train 2025.1.4, which includes the Gateway fixes of 2025.1.2 and 2025.1.3
+- Engineering standards: the rules for `api-gateway` and for the settings of Spring Cloud Gateway
 
 ---
 
 ## [0.4.0] - 2026-12-20
 ### Added
 - Payment table `payment` in `payment-service` with a constraint for every payment state and a unique `payment_request_id`, and the `Payment` entity that allows only the legal state changes
-- Inbox table `processed_message`, `InboxProcessor` and the Kafka consumer of `payment-service`: a command on `payment.commands` reaches a handler once per message id, a version conflict and a unique key conflict are retried up to 3 times, and a failing message goes to `payment.commands.dlt`. Until the payment handler exists a handler only logs the messages
+- Outbox table, writer, poller and cleanup in `payment-service`, the same design as in the other services. The service sends to `payment.events`
+- Inbox table `processed_message`, `InboxProcessor` and the Kafka consumer of `payment-service`: a command on `payment.commands` reaches a handler once per message id, a version conflict and a unique key conflict are retried up to 3 times, and a failing message goes to `payment.commands.dlt`.
 - Idempotent payment in `payment-service`: `PaymentHandler` charges a new `payment_request_id` once and publishes the stored result again for a known one, in one transaction with the inbox row and the outbox row. The setting `payment.simulator.mode` (`SUCCESS`, `DECLINE`, `LOST_RESPONSE`, `NO_REPLY`) chooses the result of a new request
 - `CancelPaymentCommand` in `payment-service`: a cancel refunds a charged payment, records `CANCELLED` when no payment exists and changes nothing otherwise. It answers `PaymentCancelled` with the outcome in every simulator mode, and a later charge with a cancelled key charges nothing
 - Concurrency and repeat tests of the payment handlers in `payment-service`, 20 rounds each: two charges with one key, the same message twice, a charge and a cancel together, two cancels together, three commands with `LOST_RESPONSE`, and a failing command next to a good one. The tests check the payment, the inbox and the outbox rows in the database
@@ -28,8 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - ADR-004 records the column `version` and the amount rule of a cancelled payment
-- The Maven version of all modules is `0.4.0-SNAPSHOT`
-- README: `v0.4.0` is in progress
+- The Maven version of all modules is `0.5.0-SNAPSHOT`
 - ADR-004 records the mode `NO_REPLY`, the answer for each stored status and the two reason codes
 - ADR-004 records the outcome of a cancel for every stored status
 - ADR-002 records the rules for late and repeated messages: the late `PaymentCompleted` applies to cancelled orders, the payment mark, and step 5 only while the payment has not completed
@@ -40,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Requirements of the README: the system tests need the `docker` command
 - The system tests stop a restarted service with a signal, and the Kafka containers of the tests have a heap limit of 384 MB
 - README: the payment service in "Try it" with the simulator modes, the results of this milestone, the guarantees and the Known limitations
+- Engineering standards: the rules for unique key conflicts, jobs that work on many rows, concurrency and failure tests of handlers, and system tests
 
 ---
 
@@ -62,7 +71,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - OpenAPI description of `order-service` at `/v3/api-docs` (springdoc 3.2.0, no Swagger UI): both endpoints with their headers, bodies and answers. The errors are described as `ProblemDetail` and every response has the `X-Correlation-Id` header
 - Order flow test of `order-service` with PostgreSQL and a real Kafka broker. A test consumer plays `inventory-service` and `payment-service`: the orders end `CONFIRMED`, `CANCELLED(SEAT_UNAVAILABLE)` and `CANCELLED(PAYMENT_DECLINED)`, or stay `AWAITING_PAYMENT`. The same request twice and every event twice have one effect
 - "Try it" part of the README: create an order, read it and see the held seat
-- Outbox table, writer, poller and cleanup in `payment-service`, the same design as in the other services. The service sends to `payment.events`
 
 ### Changed
 - ADR-005 and the engineering standards record the springdoc check: version 3.2.0 is built on Spring Boot 4.1. The project stays on Spring Boot 4.1.x

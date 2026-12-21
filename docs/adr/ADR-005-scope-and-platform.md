@@ -1,6 +1,6 @@
 # ADR-005: Scope and platform baseline
 
-Status: Accepted (2026-11-01). Amended in `v0.3.0`: the springdoc check and the Spring Boot 4.2 release.
+Status: Accepted (2026-11-01). Amended in `v0.3.0`: the springdoc check and the Spring Boot 4.2 release. Amended in `v0.5.0`: the Spring Cloud release train.
 
 ## Context
 
@@ -14,7 +14,7 @@ The first draft listed 7 modules, a React dashboard, Grafana, JWT and PDF genera
 
 - Java 21.
 - Spring Boot 4.1.x. Boot 3.4 ended OSS support in December 2025. Boot 3.5, the last 3.x line, ended in June 2026. A new project starts on a supported line.
-- Spring Cloud 2025.1.x, used only by api-gateway. Release train 2025.1.2 is compatible with Boot 4.1.
+- Spring Cloud 2025.1.x, used only by api-gateway. The release train is 2025.1.4 (checked on 2026-12-21): it supports Boot 4.1.2 and includes the Gateway fixes of 2025.1.2 and 2025.1.3 (CVE-2026-47825 and CVE-2026-47879). A release train older than 2025.1.2 does not support Boot 4.1.
 - Kafka client, Liquibase, Testcontainers, JUnit and JaCoCo versions come from the Boot BOM.
 - Check before adding a dependency: it must support Boot 4.1.
 - springdoc: version 3.2.0 is built on Spring Boot 4.1.2 (checked on 2026-11-23). order-service uses it from `v0.3.0`. Version 3.2.1 is built on Spring Boot 4.2 and swagger-core 3 (Jackson 3), so it is not used while the project is on Boot 4.1.
