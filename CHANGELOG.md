@@ -11,11 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Module `api-gateway` (Spring Cloud Gateway on WebFlux, port 8080) with the route `/api/orders/**` to order-service: the prefix `/api` is removed, the method, the body and the headers pass, and the `Location` header of a `202` points to `/api/orders/{id}`. Any other path answers `404` and only `/actuator/health` is exposed
 - `docs/adr/ADR-009-api-gateway.md`: the route, the correlation id, the internal secret, the rate limit and the errors of the gateway
+- Correlation id in `api-gateway`: a valid `X-Correlation-Id` of the client is kept and a missing or invalid one is replaced by a UUID. The id goes to the downstream request and to every answer, also to `404` and error answers. The gateway writes one log line for each request with the id in the logging context
 
 ### Changed
 - The Maven version of all modules is `0.5.0-SNAPSHOT`
 - ADR-005 records the Spring Cloud release train 2025.1.4, which includes the Gateway fixes of 2025.1.2 and 2025.1.3
 - Engineering standards: the rules for `api-gateway` and for the settings of Spring Cloud Gateway
+- Engineering standards: the rule for the logging context in reactive code
 
 ---
 

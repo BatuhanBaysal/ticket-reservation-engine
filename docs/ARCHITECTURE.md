@@ -810,7 +810,18 @@ The prefix `/api` is removed. The method, the query, the body and the headers pa
 
 Any other path or method has no route and answers `404`. inventory-service and payment-service have no route. The gateway exposes only `/actuator/health`.
 
-**Planned** in `v0.5.0`: the correlation id, the internal secret, the rate limit with Redis, and the error answers with timeouts.
+### Correlation id
+
+`CorrelationIdFilter` is a `WebFilter` that runs first for every request, also for a path without a route and for the health endpoint. It takes `X-Correlation-Id` when the value has 1 to 64 visible ASCII characters, the rule of order-service, and creates a UUID otherwise. Then it:
+
+1. sends exactly one value of the header to the downstream server,
+2. sets the id as the header of the answer just before the answer is sent, so an error answer has it too and a header of the downstream answer is replaced,
+3. puts the id in the Reactor context,
+4. writes one log line for the request: method, path, status and the time until the answer starts.
+
+The logging context of a thread is not enough in reactive code, because a request changes threads. So the module registers the logging context in the context propagation of Micrometer, and the setting `spring.reactor.context-propagation=auto` copies the id from the Reactor context to the logging context while an operator runs. The log line of the request also sets the id itself around the call. The log pattern is the one of the services.
+
+**Planned** in `v0.5.0`: the internal secret, the rate limit with Redis, and the error answers with timeouts.
 
 ## System tests
 

@@ -20,7 +20,8 @@ Clients call order-service directly. The services have their own ports and no sh
 ### Correlation id
 
 - The gateway keeps a valid `X-Correlation-Id` of the client and creates a UUID otherwise. A valid id has 1 to 64 visible ASCII characters, as in the filter of order-service.
-- The id goes to the downstream request and to the response.
+- The id goes to the downstream request as one value and to the response just before it is sent, also for an error answer. A header of the downstream answer is replaced.
+- The gateway writes one log line for each request: method, path, status and the time until the answer starts. The id is in the logging context of the line.
 
 ### Internal secret
 
@@ -42,7 +43,7 @@ Clients call order-service directly. The services have their own ports and no sh
 
 ### Build order
 
-The route is built first. The correlation id, the secret, the rate limit and the error answers follow in the next issues of `v0.5.0`. Until then these rules are **Planned**.
+The route and the correlation id are built. The secret, the rate limit and the error answers follow in the next issues of `v0.5.0`. Until then these rules are **Planned**.
 
 ### Not decided here
 
