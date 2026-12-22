@@ -1,6 +1,8 @@
 spring:
   application:
     name: api-gateway
+  reactor:
+    context-propagation: auto
   cloud:
     gateway:
       server:
@@ -30,6 +32,10 @@ management:
   endpoint:
     health:
       show-details: never
+
+logging:
+  pattern:
+    level: "%5p [%X{correlationId:-}]"
 
 gateway:
   routes:
