@@ -1,6 +1,6 @@
 # ADR-007: Order API
 
-Status: Accepted (2026-11-23)
+Status: Accepted (2026-11-23).  Amended in `v0.5.0`: the `401` answer.
 
 ## Context
 
@@ -57,6 +57,7 @@ Errors are `ProblemDetail` (RFC 9457) with the media type `application/problem+j
 | Status | Cause                                                     |
 |:-------|:----------------------------------------------------------|
 | `400`  | Missing or invalid header, invalid body, invalid order id |
+| `401`  | Missing or wrong internal secret (ADR-009)                |
 | `404`  | Unknown order                                             |
 | `422`  | Key used before with another request                      |
 | `500`  | Unexpected error. The body has no internal details        |
@@ -67,7 +68,7 @@ order-service does not know seats. A seat that does not exist is rejected by inv
 
 ### Not in the API
 
-There is no authentication. The customer id is a header that the caller sets. Anyone with an order id can read the order. Order ids are random UUIDs. This is listed in the Known limitations of the README.
+There is no authentication. The customer id is a header that the caller sets. Anyone with an order id can read the order. Order ids are random UUIDs. This is listed in the Known limitations of the README.  order-service accepts a call only with the internal secret of the gateway when its setting is on ([ADR-009](ADR-009-api-gateway.md)). The secret does not show who the customer is.
 
 There is no cancel endpoint and no list of orders.
 

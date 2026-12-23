@@ -600,6 +600,7 @@ Every error is a `ProblemDetail` (`application/problem+json`) from `ApiException
 | Status | Cause                                         |
 |:-------|:----------------------------------------------|
 | `400`  | Missing or invalid header or body, invalid id |
+| `401`  | Missing or wrong internal secret              |
 | `404`  | The order id is not known                     |
 | `405`  | The method is not allowed for the path        |
 | `415`  | The content type is not JSON                  |
@@ -821,7 +822,15 @@ Any other path or method has no route and answers `404`. inventory-service and p
 
 The logging context of a thread is not enough in reactive code, because a request changes threads. So the module registers the logging context in the context propagation of Micrometer, and the setting `spring.reactor.context-propagation=auto` copies the id from the Reactor context to the logging context while an operator runs. The log line of the request also sets the id itself around the call. The log pattern is the one of the services.
 
-**Planned** in `v0.5.0`: the internal secret, the rate limit with Redis, and the error answers with timeouts.
+### Internal secret
+
+The gateway adds the header `X-Internal-Secret` to every request that it sends to order-service. The value is the setting `gateway.internal-secret` (environment variable `INTERNAL_SECRET`). `InternalSecretFilter` of the gateway sets the header, so a value of the client is replaced, and the gateway does not start with an empty value.
+
+order-service has a filter with the setting `order.security.internal-secret`. It runs right after the correlation id filter and requires the header on every path except `/actuator/health`. A missing or wrong value answers `401` in the error format of [ADR-007](adr/ADR-007-order-api.md), with the correlation id. The comparison is made on the digests of both values, so it takes the same time for every value. An empty setting turns the check off, for the tests and for a local run without the gateway, and order-service logs a warning at the start.
+
+inventory-service and payment-service have no HTTP API except the health endpoint, so they need no secret.
+
+**Planned** in `v0.5.0`: the rate limit with Redis, and the error answers with timeouts.
 
 ## System tests
 

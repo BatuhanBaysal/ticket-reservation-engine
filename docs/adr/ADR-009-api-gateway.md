@@ -26,7 +26,7 @@ Clients call order-service directly. The services have their own ports and no sh
 ### Internal secret
 
 - The gateway adds the header `X-Internal-Secret` to every downstream request and removes a value that the client sent. The value is the setting `gateway.internal-secret` (environment variable `INTERNAL_SECRET`). The gateway does not start with an empty value.
-- order-service requires the header on every path except `/actuator/health`. A missing or wrong value answers `401` in the error format of ADR-007. The comparison takes the same time for every value. An empty setting turns the check off, for the tests and for a local run without the gateway.
+- order-service requires the header on every path except `/actuator/health`. The path is the normalized path of the servlet, so a path that climbs out of the health path is not let through. A missing or wrong value answers `401` in the error format of ADR-007, with the correlation id. The comparison is made on the SHA-256 digests of both values, so it takes the same time for every value. An empty setting turns the check off, for the tests and for a local run without the gateway, and order-service logs a warning at the start. The value is never logged.
 - The secret shows that a call came through the gateway. It does not show who the customer is: there is no authentication ([ADR-005](ADR-005-scope-and-platform.md)).
 
 ### Rate limit
@@ -43,7 +43,7 @@ Clients call order-service directly. The services have their own ports and no sh
 
 ### Build order
 
-The route and the correlation id are built. The secret, the rate limit and the error answers follow in the next issues of `v0.5.0`. Until then these rules are **Planned**.
+The route, the correlation id and the secret are built. The rate limit and the error answers follow in the next issues of `v0.5.0`. Until then these rules are **Planned**.
 
 ### Not decided here
 

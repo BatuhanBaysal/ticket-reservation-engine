@@ -16,6 +16,8 @@ Rules every module follows. A rule is **Planned** until the first module applies
 - `api-gateway` has no business logic and no database. It holds routes, filters and settings.
 - The settings of Spring Cloud Gateway use the namespace of the server, `spring.cloud.gateway.server.webflux`. A route under the old namespace is not bound and does not exist.
 - Reactive code does not rely on the logging context of a thread. The correlation id travels in the Reactor context, and a log line that must carry it sets the id in the logging context around the call and restores the old value.
+- A secret never appears in a log line or in an answer. A comparison of secrets takes the same time for every value.
+- A setting that turns a protection off is logged as a warning at the start.
 - Correlation id in every log line (`correlationId` from the message envelope or request header).
 - Money: `NUMERIC(19, 4)` in the database, `BigDecimal` in code.
 - An optional dependency such as Redis never fails a request. The failure is logged as a warning and the request continues without it.
