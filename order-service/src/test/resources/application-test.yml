@@ -12,6 +12,8 @@ logging:
     com.ticket: INFO
 
 order:
+  security:
+    internal-secret: ""
   outbox:
     poller:
       enabled: false

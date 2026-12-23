@@ -57,6 +57,8 @@ springdoc:
   override-with-generic-response: false
 
 order:
+  security:
+    internal-secret: ${INTERNAL_SECRET:}
   outbox:
     poller:
       enabled: true
