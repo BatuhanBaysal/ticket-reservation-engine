@@ -38,6 +38,7 @@ logging:
     level: "%5p [%X{correlationId:-}]"
 
 gateway:
+  internal-secret: ${INTERNAL_SECRET:}
   routes:
     order:
       uri: ${ORDER_SERVICE_URI:http://localhost:8081}
