@@ -10,6 +10,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 abstract class GatewayTest {
 
+    static final String SECRET = "test-secret";
     static final StubDownstream STUB = StubDownstream.shared();
 
     @Value("${local.server.port}")
@@ -18,8 +19,9 @@ abstract class GatewayTest {
     WebTestClient client;
 
     @DynamicPropertySource
-    static void target(DynamicPropertyRegistry registry) {
+    static void settings(DynamicPropertyRegistry registry) {
         registry.add("gateway.routes.order.uri", STUB::uri);
+        registry.add("gateway.internal-secret", () -> SECRET);
     }
 
     @BeforeEach
