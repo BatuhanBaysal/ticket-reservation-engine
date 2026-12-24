@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `docs/adr/ADR-009-api-gateway.md`: the route, the correlation id, the internal secret, the rate limit and the errors of the gateway
 - Correlation id in `api-gateway`: a valid `X-Correlation-Id` of the client is kept and a missing or invalid one is replaced by a UUID. The id goes to the downstream request and to every answer, also to `404` and error answers. The gateway writes one log line for each request with the id in the logging context
 - Internal secret: `api-gateway` adds the header `X-Internal-Secret` to every request to order-service, replaces a value of the client and does not start with an empty setting. order-service has a filter that answers `401` in the error format of ADR-007 when the secret is missing or wrong, except on `/actuator/health`. An empty setting turns the check off
+- Rate limit in `api-gateway`: the order route has the Redis rate limiter, 5 requests a second with a burst of 10 for each customer. The key is `X-Customer-Id`, and the address of the client when the header is missing, blank or longer than 64 characters. A request over the limit answers `429` in the error format with the headers of the limiter. When Redis is not available the requests pass and the gateway logs a warning
 
 ### Changed
 - The Maven version of all modules is `0.5.0-SNAPSHOT`
