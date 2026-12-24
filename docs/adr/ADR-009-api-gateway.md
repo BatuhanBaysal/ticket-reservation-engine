@@ -31,10 +31,11 @@ Clients call order-service directly. The services have their own ports and no sh
 
 ### Rate limit
 
-- The built-in `RequestRateLimiter` with the Redis rate limiter. There is no Resilience4j ([ADR-005](ADR-005-scope-and-platform.md)).
-- The key is the value of `X-Customer-Id`. Without it the key is the address of the client.
-- The defaults are 5 requests a second and a burst of 10. A request over the limit answers `429` in the error format of ADR-007, with the headers of the limiter.
-- When Redis is not available the requests pass and the gateway logs a warning. Ordering is worth more than the limit.
+- The built-in `RequestRateLimiter` filter with the Redis rate limiter, a token bucket in a Lua script. There is no Resilience4j ([ADR-005](ADR-005-scope-and-platform.md)).
+- The key is `customer:` and the value of `X-Customer-Id`. Without the header, with a blank one or with one longer than 64 characters (the limit of ADR-007) the key is `address:` and the address of the client, so a client cannot fill Redis with long keys. The address is the one of the connection: there is no proxy in front of the gateway and `X-Forwarded-For` is not trusted. A request without a key passes.
+- The defaults are 5 requests a second and a burst of 10 (`gateway.rate-limit.replenish-rate` and `burst-capacity`). The limit can be turned off with `gateway.rate-limit.enabled`.
+- A request over the limit answers `429` in the error format of ADR-007. The built-in filter sets the status and the headers of the limiter and writes no body, so the gateway writes the body when a response ends with `429` and these headers. The limiter adds `X-RateLimit-Remaining`, `X-RateLimit-Replenish-Rate`, `X-RateLimit-Burst-Capacity` and `X-RateLimit-Requested-Tokens` to every answer of the route. A `429` of the downstream server passes unchanged.
+- When Redis is not available the requests pass: the limiter answers "allowed" with `X-RateLimit-Remaining: -1`. The Redis client has timeouts of 500 ms, so a stopped Redis does not hold a request. The gateway logs one warning in 30 seconds. Ordering is worth more than the limit. Redis is not part of the health of the gateway.
 
 ### Errors
 
@@ -43,7 +44,7 @@ Clients call order-service directly. The services have their own ports and no sh
 
 ### Build order
 
-The route, the correlation id and the secret are built. The rate limit and the error answers follow in the next issues of `v0.5.0`. Until then these rules are **Planned**.
+The route, the correlation id, the secret and the rate limit are built. The error answers follow in the next issue of `v0.5.0`. Until then these rules are **Planned**.
 
 ### Not decided here
 

@@ -830,7 +830,28 @@ order-service has a filter with the setting `order.security.internal-secret`. It
 
 inventory-service and payment-service have no HTTP API except the health endpoint, so they need no secret.
 
-**Planned** in `v0.5.0`: the rate limit with Redis, and the error answers with timeouts.
+### Rate limit
+
+The route has the filter `RequestRateLimiter` with the Redis rate limiter, a token bucket in a Lua script ([ADR-009](adr/ADR-009-api-gateway.md)). `CustomerKeyResolver` makes the key:
+
+| Request                                | Key                        |
+|:---------------------------------------|:---------------------------|
+| `X-Customer-Id` of 1 to 64 characters  | `customer:<value>`         |
+| No header, a blank one or a longer one | `address:<client address>` |
+| The limit is turned off                | no key, the request passes |
+
+A request over the limit answers `429` in the error format of [ADR-007](adr/ADR-007-order-api.md). The limiter adds its headers (`X-RateLimit-Remaining`, `X-RateLimit-Replenish-Rate`, `X-RateLimit-Burst-Capacity`, `X-RateLimit-Requested-Tokens`) to every answer of the route. The health endpoint and a path without a route are not limited.
+
+| Setting                               | Default | Meaning                   |
+|:--------------------------------------|:--------|:--------------------------|
+| `gateway.rate-limit.enabled`          | `true`  | Turn the limit on or off  |
+| `gateway.rate-limit.replenish-rate`   | `5`     | Requests a second         |
+| `gateway.rate-limit.burst-capacity`   | `10`    | Requests at once          |
+| `gateway.rate-limit.warning-interval` | `30s`   | Time between two warnings |
+
+When Redis is not available the requests pass, with `X-RateLimit-Remaining: -1`, and the gateway logs one warning in the warning interval. The Redis client has timeouts of 500 ms, so a stopped Redis does not hold a request. Redis is not part of the health of the gateway. The `test` profile turns the limit off.
+
+**Planned** in `v0.5.0`: the error answers with timeouts.
 
 ## System tests
 
