@@ -3,6 +3,12 @@ spring:
     name: api-gateway
   reactor:
     context-propagation: auto
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms
+      connect-timeout: 500ms
   cloud:
     gateway:
       server:
@@ -20,6 +26,13 @@ spring:
                     name: Location
                     regexp: ^/orders/
                     replacement: /api/orders/
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@customerKeyResolver}"
+                    deny-empty-key: false
+                    redis-rate-limiter.replenishRate: ${gateway.rate-limit.replenish-rate:5}
+                    redis-rate-limiter.burstCapacity: ${gateway.rate-limit.burst-capacity:10}
+                    redis-rate-limiter.requestedTokens: 1
 
 server:
   port: 8080
@@ -32,6 +45,9 @@ management:
   endpoint:
     health:
       show-details: never
+  health:
+    redis:
+      enabled: false
 
 logging:
   pattern:
@@ -39,6 +55,11 @@ logging:
 
 gateway:
   internal-secret: ${INTERNAL_SECRET:}
+  rate-limit:
+    enabled: true
+    replenish-rate: 5
+    burst-capacity: 10
+    warning-interval: 30s
   routes:
     order:
       uri: ${ORDER_SERVICE_URI:http://localhost:8081}
