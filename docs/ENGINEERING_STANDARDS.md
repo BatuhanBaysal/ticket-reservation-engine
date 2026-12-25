@@ -72,6 +72,7 @@ Rules every module follows. A rule is **Planned** until the first module applies
 - A repeat test sends the same request twice, in sequence and at the same moment, and checks that the state and the version changed once.
 - A handler test sends the same message twice, with the same message id, in sequence and at the same moment. It checks one effect, one event and one inbox row.
 - A concurrency test of a handler checks the rows of the database and the rows of the outbox, not only what the threads return.
+- A concurrency test of a rate limit allows the refill of the elapsed time: the accepted count may be the capacity plus the seconds that passed plus one, because the limiter counts whole seconds. The test measures the elapsed time itself, so it does not fail on a slow machine.
 - A concurrency test is run once against the code without the protection it proves (the unique key, the version check or the transaction). It must fail there.
 - A failure test throws after the state change, from a handler that wraps the real one, so the rollback of the state, the inbox row and the outbox row is checked in a real transaction.
 - A test that proves a gate or a cache counts the calls that reach the database.
