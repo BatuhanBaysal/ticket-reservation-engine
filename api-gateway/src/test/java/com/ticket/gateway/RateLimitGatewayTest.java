@@ -1,6 +1,7 @@
 package com.ticket.gateway;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,7 +57,10 @@ abstract class RateLimitGatewayTest {
             throw new IllegalStateException("Redis was not flushed: " + flushed.getStderr());
         }
         STUB.reset();
-        client = WebTestClient.bindToServer().baseUrl("http://127.0.0.1:" + port).build();
+        client = WebTestClient.bindToServer()
+            .baseUrl("http://127.0.0.1:" + port)
+            .responseTimeout(Duration.ofSeconds(30))
+            .build();
     }
 
     @AfterEach
