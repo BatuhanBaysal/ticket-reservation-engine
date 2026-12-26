@@ -50,11 +50,16 @@ management:
       enabled: false
 
 logging:
+  level:
+    org.springframework.cloud.gateway.filter.ratelimit.RedisRateLimiter: "OFF"
   pattern:
     level: "%5p [%X{correlationId:-}]"
 
 gateway:
   internal-secret: ${INTERNAL_SECRET:}
+  timeouts:
+    connect: 2s
+    response: 10s
   rate-limit:
     enabled: true
     replenish-rate: 5
