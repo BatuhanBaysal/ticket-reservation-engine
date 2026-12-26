@@ -851,7 +851,25 @@ A request over the limit answers `429` in the error format of [ADR-007](adr/ADR-
 
 When Redis is not available the requests pass, with `X-RateLimit-Remaining: -1`, and the gateway logs one warning in the warning interval. The Redis client has timeouts of 500 ms, so a stopped Redis does not hold a request. Redis is not part of the health of the gateway. The `test` profile turns the limit off.
 
-**Planned** in `v0.5.0`: the error answers with timeouts.
+### Errors
+
+When the downstream server is down or slow, the client gets an answer in the error format of [ADR-007](adr/ADR-007-order-api.md), with the correlation id. The body is made from the status only. The message of the exception, a host name, a port and a stack trace go to the log, never to the client.
+
+| Case                                           | Status |
+|:-----------------------------------------------|:-------|
+| The downstream server refuses the connection   | `503`  |
+| A connect timeout or a response timeout passes | `504`  |
+| The connection closes or another network error | `502`  |
+| No route matches                               | `404`  |
+| The rate limit is reached                      | `429`  |
+| Another error of the gateway                   | `500`  |
+
+A status of the downstream server passes unchanged, also an error status. The error is found in the whole chain of causes, and a network cause wins over a wrapper with another status.
+
+| Setting                     | Default | Meaning                     |
+|:----------------------------|:--------|:----------------------------|
+| `gateway.timeouts.connect`  | `2s`    | Time to open the connection |
+| `gateway.timeouts.response` | `10s`   | Time to wait for the answer |
 
 ## System tests
 
