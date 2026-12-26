@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Internal secret: `api-gateway` adds the header `X-Internal-Secret` to every request to order-service, replaces a value of the client and does not start with an empty setting. order-service has a filter that answers `401` in the error format of ADR-007 when the secret is missing or wrong, except on `/actuator/health`. An empty setting turns the check off
 - Rate limit in `api-gateway`: the order route has the Redis rate limiter, 5 requests a second with a burst of 10 for each customer. The key is `X-Customer-Id`, and the address of the client when the header is missing, blank or longer than 64 characters. A request over the limit answers `429` in the error format with the headers of the limiter. When Redis is not available the requests pass and the gateway logs a warning
 - Concurrency tests of the rate limit of `api-gateway`, 20 rounds each: 100 requests of one customer at the same moment, 5 customers at the same moment, and 100 requests without the header that share one address. The accepted requests stay between the burst capacity and the burst capacity plus the refill of the elapsed time, accepted and rejected requests add up to the sent ones, and the downstream server gets exactly the accepted ones
+- Error answers and timeouts in `api-gateway`: a refused connection answers `503`, a connect or response timeout `504`, a closed connection or another network error `502`, a path without a route `404` and any other error `500`, all in the error format with the correlation id and without a host name, a port or a stack trace. The settings are `gateway.timeouts.connect` (2 s) and `gateway.timeouts.response` (10 s)
+- Tests of the rate limit with a real Redis: the burst, the address key, the `429` answer, health, and Redis paused
 
 ### Changed
 - The Maven version of all modules is `0.5.0-SNAPSHOT`
@@ -22,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Engineering standards: the rules for `api-gateway` and for the settings of Spring Cloud Gateway
 - Engineering standards: the rule for the logging context in reactive code
 - ADR-007 records the `401` answer for a missing or wrong internal secret
+- The test clients of the gateway wait 30 seconds, because the first request of a new context is slow on a CI machine
+- The log of the built-in rate limiter is turned off, because it writes a stack trace for each request while Redis is down. The gateway logs one warning
 
 ---
 

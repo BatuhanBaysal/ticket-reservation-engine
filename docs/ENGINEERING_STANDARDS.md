@@ -17,6 +17,7 @@ Rules every module follows. A rule is **Planned** until the first module applies
 - The settings of Spring Cloud Gateway use the namespace of the server, `spring.cloud.gateway.server.webflux`. A route under the old namespace is not bound and does not exist.
 - Reactive code does not rely on the logging context of a thread. The correlation id travels in the Reactor context, and a log line that must carry it sets the id in the logging context around the call and restores the old value.
 - A secret never appears in a log line or in an answer. A comparison of secrets takes the same time for every value.
+- The body of an error answer is made from the status only. The message of an exception, a host name and a stack trace go to the log, never to the client.
 - A setting that turns a protection off is logged as a warning at the start.
 - Correlation id in every log line (`correlationId` from the message envelope or request header).
 - Money: `NUMERIC(19, 4)` in the database, `BigDecimal` in code.
@@ -80,6 +81,7 @@ Rules every module follows. A rule is **Planned** until the first module applies
 - A system test runs the real services in containers built from their Dockerfiles, and inserts its own data. It does not rely on sample data or on another test. A setting that it changes is a normal setting of the service, given as an environment variable.
 - A system test waits for a state with a time limit and checks the state in the databases of the services. It never waits with a fixed sleep.
 - A system test that restarts a service stops it with a signal, so its Kafka consumer leaves the group at once. A killed container keeps its partitions until the session timeout.
+- The client of a test waits at least 30 seconds for an answer. The first request of a new context is slow on a CI machine, and the default of 5 seconds fails there.
 - A test of a broker outage pauses the Kafka container with Docker, so its port does not change. A test that needs Kafka has its own container and its own context.
 - JaCoCo reports coverage. There is no percentage gate. The tests above are the quality bar.
 

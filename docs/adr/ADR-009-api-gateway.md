@@ -39,12 +39,13 @@ Clients call order-service directly. The services have their own ports and no sh
 
 ### Errors
 
-- Every error answer of the gateway is a `ProblemDetail` like in ADR-007: `404` no route, `429` over the limit, `502`, `503` and `504` for the downstream server. The body has no host name, port or stack trace and the answer has the correlation id.
-- The connect timeout is 2 seconds and the response timeout 10 seconds. Both are settings.
+- Every error answer of the gateway is a `ProblemDetail` like in ADR-007, with the correlation id. The body is made from the status only: it never has the message of an exception, a host name, a port or a stack trace. The log has them.
+- The status follows the error: `503` when the downstream server refuses the connection or its host is unknown, `504` when the connect timeout or the response timeout passes, `502` when the connection closes or another network error happens, `404` when no route matches, `429` over the limit and `500` for any other error of the gateway. A status of the downstream server, also an error status, passes unchanged.
+- The connect timeout is 2 seconds and the response timeout 10 seconds (`gateway.timeouts.connect` and `gateway.timeouts.response`).
 
 ### Build order
 
-The route, the correlation id, the secret and the rate limit are built. The error answers follow in the next issue of `v0.5.0`. Until then these rules are **Planned**.
+The route, the correlation id, the secret, the rate limit and the error answers are built.
 
 ### Not decided here
 
