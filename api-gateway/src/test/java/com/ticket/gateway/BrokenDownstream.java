@@ -18,6 +18,11 @@ final class BrokenDownstream implements AutoCloseable {
 
     private final int port;
     private final List<Socket> held = new CopyOnWriteArrayList<>();
+    private static final int BIND_ATTEMPTS = 50;
+    private static final long BIND_PAUSE_MILLIS = 100;
+    private static final long JOIN_MILLIS = 2000;
+
+    private Thread acceptor;
     private volatile Mode mode = Mode.REFUSE;
     private ServerSocket listener;
 
@@ -54,18 +59,41 @@ final class BrokenDownstream implements AutoCloseable {
     }
 
     private void listen() {
-        ServerSocket socket;
-        try {
-            socket = new ServerSocket();
-            socket.setReuseAddress(true);
-            socket.bind(new InetSocketAddress("127.0.0.1", port));
-        } catch (IOException e) {
-            throw new IllegalStateException("The port " + port + " could not be opened", e);
-        }
+        ServerSocket socket = bind();
         listener = socket;
-        Thread acceptor = new Thread(() -> accept(socket), "broken-downstream");
+        acceptor = new Thread(() -> accept(socket), "broken-downstream");
         acceptor.setDaemon(true);
         acceptor.start();
+    }
+
+    private ServerSocket bind() {
+        IOException last = null;
+        for (int attempt = 0; attempt < BIND_ATTEMPTS; attempt++) {
+            ServerSocket socket = null;
+            try {
+                socket = new ServerSocket();
+                socket.setReuseAddress(true);
+                socket.bind(new InetSocketAddress("127.0.0.1", port));
+                return socket;
+            } catch (IOException e) {
+                last = e;
+                closeQuietly(socket);
+                if (!pause()) {
+                    break;
+                }
+            }
+        }
+        throw new IllegalStateException("The port " + port + " could not be opened", last);
+    }
+
+    private static boolean pause() {
+        try {
+            Thread.sleep(BIND_PAUSE_MILLIS);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     private void accept(ServerSocket socket) {
@@ -88,11 +116,22 @@ final class BrokenDownstream implements AutoCloseable {
             closeQuietly(listener);
             listener = null;
         }
+        if (acceptor != null) {
+            try {
+                acceptor.join(JOIN_MILLIS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            acceptor = null;
+        }
         held.forEach(BrokenDownstream::closeQuietly);
         held.clear();
     }
 
     private static void closeQuietly(AutoCloseable closeable) {
+        if (closeable == null) {
+            return;
+        }
         try {
             closeable.close();
         } catch (Exception e) {
