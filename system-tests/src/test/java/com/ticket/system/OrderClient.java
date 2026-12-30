@@ -23,7 +23,7 @@ final class OrderClient {
     }
 
     UUID create(String idempotencyKey, String customerId, String eventId, String seatId, String correlationId) {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(stack.url(Service.ORDER) + "/orders"))
+        HttpRequest request = HttpRequest.newBuilder(URI.create(stack.url(Service.GATEWAY) + "/api/orders"))
             .header("Content-Type", "application/json")
             .header("Idempotency-Key", idempotencyKey)
             .header("X-Customer-Id", customerId)
@@ -39,7 +39,7 @@ final class OrderClient {
     }
 
     OrderView read(UUID orderId) {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(stack.url(Service.ORDER) + "/orders/" + orderId))
+        HttpRequest request = HttpRequest.newBuilder(URI.create(stack.url(Service.GATEWAY) + "/api/orders/" + orderId))
             .GET()
             .build();
         HttpResponse<String> response = send(request);

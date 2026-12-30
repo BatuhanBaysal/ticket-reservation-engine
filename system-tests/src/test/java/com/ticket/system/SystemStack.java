@@ -34,6 +34,7 @@ final class SystemStack implements AutoCloseable {
     private static final String USER = "ticket";
     private static final String PASSWORD = "ticket";
     private static final int POSTGRES_PORT = 5432;
+    private static final String INTERNAL_SECRET = "system-test-secret";
     private static final int STOP_TIMEOUT_SECONDS = 30;
     private static final String JAVA_OPTIONS = "-Xmx300m -XX:TieredStopAtLevel=1"
         + " -Dspring.kafka.consumer.properties.session.timeout.ms=6000"
@@ -124,6 +125,10 @@ final class SystemStack implements AutoCloseable {
         }
     }
 
+    String internalSecret() {
+        return INTERNAL_SECRET;
+    }
+
     String url(Service service) {
         GenericContainer<?> container = services.get(service);
         return "http://" + container.getHost() + ":" + container.getMappedPort(service.port());
@@ -182,6 +187,9 @@ final class SystemStack implements AutoCloseable {
 
     private void createDatabases() {
         for (Service service : Service.values()) {
+            if (!service.hasDatabase()) {
+                continue;
+            }
             try {
                 Container.ExecResult result = postgres.execInContainer(
                     "psql", "-U", USER, "-d", "postgres", "-c", "CREATE DATABASE " + service.database());
@@ -217,22 +225,38 @@ final class SystemStack implements AutoCloseable {
             .withNetwork(network)
             .withNetworkAliases(service.serviceName())
             .withExposedPorts(service.port())
-            .withEnv("POSTGRES_HOST", "postgres")
-            .withEnv("POSTGRES_PORT", String.valueOf(POSTGRES_PORT))
-            .withEnv("POSTGRES_USER", USER)
-            .withEnv("POSTGRES_PASSWORD", PASSWORD)
-            .withEnv(service.databaseVariable(), service.database())
-            .withEnv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9093")
             .withEnv("JAVA_TOOL_OPTIONS", JAVA_OPTIONS)
             .waitingFor(Wait.forHttp("/actuator/health")
                 .forPort(service.port())
                 .forStatusCode(200)
                 .forResponsePredicate(body -> body.contains("\"UP\""))
                 .withStartupTimeout(Duration.ofMinutes(4)));
+        if (service.hasDatabase()) {
+            container
+                .withEnv("POSTGRES_HOST", "postgres")
+                .withEnv("POSTGRES_PORT", String.valueOf(POSTGRES_PORT))
+                .withEnv("POSTGRES_USER", USER)
+                .withEnv("POSTGRES_PASSWORD", PASSWORD)
+                .withEnv(service.databaseVariable(), service.database())
+                .withEnv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9093");
+        }
         if (service == Service.INVENTORY) {
             container.withEnv("REDIS_HOST", "redis").withEnv("REDIS_PORT", "6379");
         }
-        overrides.get(service).forEach((property, value) -> container.withEnv(EnvironmentNames.of(property), value));
+        if (service == Service.ORDER) {
+            container.withEnv("INTERNAL_SECRET", INTERNAL_SECRET);
+        }
+        if (service == Service.GATEWAY) {
+            container
+                .withEnv("INTERNAL_SECRET", INTERNAL_SECRET)
+                .withEnv("ORDER_SERVICE_URI", "http://" + Service.ORDER.serviceName() + ":" + Service.ORDER.port())
+                .withEnv("REDIS_HOST", "redis")
+                .withEnv("REDIS_PORT", "6379");
+        }
+        overrides.get(service).forEach((property, value) -> {
+            container.withEnv(EnvironmentNames.of(property), value);
+            container.withEnv(EnvironmentNames.placeholderForm(property), value);
+        });
         return container;
     }
 
