@@ -875,19 +875,23 @@ A status of the downstream server passes unchanged, also an error status. The er
 
 ## System tests
 
-The module `system-tests` runs the three services in containers and tests the flows across them. The services cannot run in one JVM test, because their resources have the same names.
+The module `system-tests` runs the three services and the gateway in containers and tests the flows across them. The services cannot run in one JVM test, because their resources have the same names.
 
 `SystemStack` starts these containers on one network:
 
 - PostgreSQL (`postgres`) with the three databases, created after the start.
 - Redis (`redis`) and Kafka (`kafka`, the services use `kafka:9093`).
-- `inventory-service`, `order-service` and `payment-service`, built from their Dockerfiles.
+- `inventory-service`, `order-service`, `payment-service` and `api-gateway`, built from their Dockerfiles.
 
-The images are built with `docker build` and the root of the repository as context, once for each run, the three in parallel. The image builder of Testcontainers cannot be used: the Dockerfiles use BuildKit cache mounts. The services run without a profile, so the Liquibase context is `default` and a test inserts its own seats.
+The images are built with `docker build` and the root of the repository as context, once for each run, the four in parallel. The image builder of Testcontainers cannot be used: the Dockerfiles use BuildKit cache mounts. The services run without a profile, so the Liquibase context is `default` and a test inserts its own seats.
 
 A setting of a service is an environment variable. The name follows the rule of Spring Boot: `order.payment-retry.timeout` is `ORDER_PAYMENTRETRY_TIMEOUT`. A stack starts once for each distinct set of `Settings` and is reused by the test classes with the same set. `restart` replaces the container of one service with a new setting and leaves the others alone. The old container stops with a signal, so its Kafka consumer leaves the group at once and the new one takes the partitions in seconds. A killed container would keep them until the session timeout. The services run with a session timeout of 6 seconds in the stack.
 
 All system tests use the set `SystemSettings.fast()`: the payment timeout is 8 seconds and the job interval 1 second, so that a scenario takes seconds instead of minutes. They share one stack.
+
+The tests call the system through the gateway (`/api/orders`), like a client. The gateway and order-service share the internal secret of the stack, and the stack sets the rate limit of the gateway to 1000 requests a second with a burst of 2000, so the tests never meet it. A setting that the gateway reads in a placeholder of its route is given to the container in two forms of the variable name: `GATEWAY_RATELIMIT_BURSTCAPACITY` for the binding of the settings and `GATEWAY_RATE_LIMIT_BURST_CAPACITY` for the placeholder, because Spring maps the two uses differently.
+
+`DirectAccessSystemTest` calls order-service directly: without the secret and with a wrong one it answers `401` in the error format and creates no order, with the right secret it answers normally, and the health endpoint needs no secret. It also checks that the gateway adds the secret, replaces a secret of the client and keeps the correlation id and the `Location` header on its own path.
 
 `HappyPathSystemTest` checks an order that ends `CONFIRMED`, the seat that is `SOLD`, one payment that is `CHARGED`, the correlation id of the request in the 6 outbox messages of the three services, and the change of one setting.
 

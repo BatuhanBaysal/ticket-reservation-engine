@@ -79,6 +79,7 @@ Rules every module follows. A rule is **Planned** until the first module applies
 - A test that proves a gate or a cache counts the calls that reach the database.
 - A flow test through a real broker plays the services that do not exist yet with a test consumer. The test consumer reads and writes messages with `MessageCodec` only, so the test also proves the contract.
 - A system test runs the real services in containers built from their Dockerfiles, and inserts its own data. It does not rely on sample data or on another test. A setting that it changes is a normal setting of the service, given as an environment variable.
+- A system test calls the system through the gateway, like a client. A test of the access without the gateway calls a service directly.
 - A system test waits for a state with a time limit and checks the state in the databases of the services. It never waits with a fixed sleep.
 - A system test that restarts a service stops it with a signal, so its Kafka consumer leaves the group at once. A killed container keeps its partitions until the session timeout.
 - The client of a test waits at least 30 seconds for an answer. The first request of a new context is slow on a CI machine, and the default of 5 seconds fails there.
