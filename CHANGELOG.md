@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Error answers and timeouts in `api-gateway`: a refused connection answers `503`, a connect or response timeout `504`, a closed connection or another network error `502`, a path without a route `404` and any other error `500`, all in the error format with the correlation id and without a host name, a port or a stack trace. The settings are `gateway.timeouts.connect` (2 s) and `gateway.timeouts.response` (10 s)
 - Tests of the rate limit with a real Redis: the burst, the address key, the `429` answer, health, and Redis paused
 - Dockerfile of `api-gateway` (build stage with the Maven cache, non-root user, port 8080, health check) and its `local` profile that reads `.env`
+- `api-gateway` in the system test stack: its image is built from its Dockerfile, order-service and the gateway share the internal secret, and the system tests go through the gateway. `DirectAccessSystemTest` checks a direct call to order-service with and without the secret
 
 ### Changed
 - The Maven version of all modules is `0.5.0-SNAPSHOT`
