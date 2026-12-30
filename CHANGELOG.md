@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Concurrency tests of the rate limit of `api-gateway`, 20 rounds each: 100 requests of one customer at the same moment, 5 customers at the same moment, and 100 requests without the header that share one address. The accepted requests stay between the burst capacity and the burst capacity plus the refill of the elapsed time, accepted and rejected requests add up to the sent ones, and the downstream server gets exactly the accepted ones
 - Error answers and timeouts in `api-gateway`: a refused connection answers `503`, a connect or response timeout `504`, a closed connection or another network error `502`, a path without a route `404` and any other error `500`, all in the error format with the correlation id and without a host name, a port or a stack trace. The settings are `gateway.timeouts.connect` (2 s) and `gateway.timeouts.response` (10 s)
 - Tests of the rate limit with a real Redis: the burst, the address key, the `429` answer, health, and Redis paused
+- Dockerfile of `api-gateway` (build stage with the Maven cache, non-root user, port 8080, health check) and its `local` profile that reads `.env`
 
 ### Changed
 - The Maven version of all modules is `0.5.0-SNAPSHOT`
@@ -26,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ADR-007 records the `401` answer for a missing or wrong internal secret
 - The test clients of the gateway wait 30 seconds, because the first request of a new context is slow on a CI machine
 - The log of the built-in rate limiter is turned off, because it writes a stack trace for each request while Redis is down. The gateway logs one warning
+- README: the gateway is in "Run the services" and "Try it" goes through the gateway, because order-service accepts only calls with the internal secret when `INTERNAL_SECRET` is set
+- The placeholder of `INTERNAL_SECRET` in `.env.example` is one line
 
 ---
 
