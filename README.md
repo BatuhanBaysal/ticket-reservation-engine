@@ -49,7 +49,7 @@ Details, state machines and data model: [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | `order-service`     | Order API, saga state machine, retries                            |
 | `payment-service`   | Simulated payments, idempotent by key                             |
 | `system-tests`      | The three services in containers, tests across them               |
-| `api-gateway`       | Routing. **Planned:** correlation id, internal secret, rate limit |
+| `api-gateway`       | Routing, correlation id, internal secret, rate limit, errors      |
 
 ---
 
@@ -160,6 +160,8 @@ mvn -pl inventory-service spring-boot:run \
   -Dspring-boot.run.profiles=local
 mvn -pl payment-service spring-boot:run \
   -Dspring-boot.run.profiles=local
+mvn -pl api-gateway spring-boot:run \
+  -Dspring-boot.run.profiles=local
 ```
 
 Health endpoints:
@@ -167,27 +169,28 @@ Health endpoints:
 - order-service: `http://localhost:8081/actuator/health`
 - inventory-service: `http://localhost:8082/actuator/health`
 - payment-service: `http://localhost:8083/actuator/health`
+- api-gateway: `http://localhost:8080/actuator/health`
 
-The OpenAPI description of order-service is JSON: `http://localhost:8081/v3/api-docs`. There is no Swagger UI.
+order-service accepts a call only with the header `X-Internal-Secret`, with the value of `INTERNAL_SECRET` in `.env`. The gateway adds it, so use the gateway on port 8080. The health endpoint needs no secret. The OpenAPI description of order-service is JSON at `/v3/api-docs` on port 8081, and the call needs the header. There is no Swagger UI.
 
 ### Try it
 
-Start the infrastructure and the three services as above. The `local` profile of `inventory-service` creates the event `evt-demo` with the seats `A-1` to `A-20`.
+Start the infrastructure, the three services and the gateway as above. The `local` profile of `inventory-service` creates the event `evt-demo` with the seats `A-1` to `A-20`.
 
 Create an order:
 
 ```bash
-curl -i -X POST http://localhost:8081/orders \
+curl -i -X POST http://localhost:8080/api/orders \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: demo-1" \
   -H "X-Customer-Id: customer-1" \
   -d '{"eventId":"evt-demo","seatId":"A-1"}'
 ```
 
-The answer is `202` with the order id and a `Location` header. Read the order:
+The answer is `202` with the order id and a `Location` header, which points to `/api/orders/<orderId>`. Read the order:
 
 ```bash
-curl -i http://localhost:8081/orders/<orderId>
+curl -i http://localhost:8080/api/orders/<orderId>
 ```
 
 After a few seconds the status is `CONFIRMED` with the amount `49.9000`. The seat is sold and one payment is charged:

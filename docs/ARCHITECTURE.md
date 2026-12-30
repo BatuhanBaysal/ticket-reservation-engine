@@ -10,7 +10,7 @@ Status: the message contracts, the seat table and rules, the order table, the pa
 | `inventory-service` | Seat state, holds, confirm, release, expiry. [ADR-001](adr/ADR-001-seat-hold.md) | PostgreSQL `inventory_db`, Redis |
 | `order-service`     | Order API, saga orchestration. [ADR-002](adr/ADR-002-orchestrated-saga.md)       | PostgreSQL `order_db`            |
 | `payment-service`   | Simulated payments, idempotent by key. [ADR-004](adr/ADR-004-payment-timeout.md) | PostgreSQL `payment_db`          |
-| `api-gateway`       | Entry point, route to order-service. [ADR-009](adr/ADR-009-api-gateway.md)       | none                             |
+| `api-gateway`       | Entry point: route, secret, rate limit. [ADR-009](adr/ADR-009-api-gateway.md)    | Redis                            |
 
 Every service that publishes messages has an outbox and an inbox ([ADR-003](adr/ADR-003-outbox-and-inbox.md)).
 
@@ -793,6 +793,8 @@ When two transactions change one payment, for example two cancels, or a cancel a
 ## API gateway
 
 `api-gateway` is the entry point of the system ([ADR-009](adr/ADR-009-api-gateway.md)). It is a Spring Cloud Gateway server on WebFlux, port 8080. It has no database and no business logic: routes, filters and settings only.
+
+The image is built from `api-gateway/Dockerfile` like the other services: a build stage with the Maven cache, a runtime stage as a non-root user, port 8080 and a health check on `/actuator/health`. The `local` profile reads the settings from `.env`.
 
 ```mermaid
 flowchart LR
