@@ -17,6 +17,7 @@ Stack: Java 21, Spring Boot 4.1, Apache Kafka, PostgreSQL, Redis.
 - **One charge per payment request.** A unique `payment_request_id` and a stored result ([ADR-004](docs/adr/ADR-004-payment-timeout.md)). Test: the same request twice, also at the same moment, gives 1 charge, and a lost response gives 1 charge. Numbers: [Measured results](#measured-results).
 - **No lost or duplicate side effects.** Transactional outbox and an inbox table in `inventory-service`, `order-service` and `payment-service` ([ADR-003](docs/adr/ADR-003-outbox-and-inbox.md)). Test: the same message twice gives 1 effect.
 - **Every failure ends in a clean state.** Orchestrated saga with compensation ([ADR-002](docs/adr/ADR-002-orchestrated-saga.md)). Test: the happy path and the compensation paths end in the final states of the order, the seat and the payment, with the three services in containers. Numbers: [Measured results](#measured-results).
+- **The entry point protects and traces every request.** The gateway keeps one correlation id through the three services, adds an internal secret that order-service requires, and limits the requests of each customer with Redis ([ADR-009](docs/adr/ADR-009-api-gateway.md)). Test: the same id in 6 messages, `401` without the secret, and a limit that counts right under 100 requests at the same moment. Numbers: [Measured results](#measured-results).
 
 Full test list: [ENGINEERING_STANDARDS.md](docs/ENGINEERING_STANDARDS.md).
 
@@ -27,7 +28,7 @@ Full test list: [ENGINEERING_STANDARDS.md](docs/ENGINEERING_STANDARDS.md).
 ```mermaid
 flowchart TD
     client([client])
-    gateway["api-gateway :8080<br/>routing, rate limit,<br/>correlation id"]
+    gateway["api-gateway :8080<br/>routing, correlation id,<br/>secret, rate limit"]
     order["order-service :8081<br/>order API, saga orchestrator<br/>PostgreSQL order_db"]
     kafka[("Kafka<br/>single broker")]
     inventory["inventory-service :8082<br/>PostgreSQL, Redis"]
@@ -72,25 +73,30 @@ Details, state machines and data model: [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Measured results
 
-Measured by the tests with `mvn clean verify`. Each concurrency test runs 20 rounds on new data. The system tests run the three services in containers.
+Measured by the tests with `mvn clean verify`. Each concurrency test runs 20 rounds on new data. The system tests run the services in containers, through the gateway.
 
-| Measurement                                      | Result                                                      |
-|:-------------------------------------------------|:------------------------------------------------------------|
-| 100 concurrent holds, one seat, Redis gate on    | 1 holder, 99 rejected, 1 database update                    |
-| 100 concurrent holds, one seat, Redis gate off   | 1 holder, 99 rejected, 100 database updates                 |
-| Confirm and expiry at the same moment            | 1 winner in each of 200 rounds                              |
-| 20 requests, same `Idempotency-Key`, same moment | 1 order and 1 command in each of 20 rounds                  |
-| Same message twice, also at the same moment      | 1 effect, 1 event, 1 inbox row                              |
-| Two payment commands, same key, same moment      | 1 payment and 1 charge in each of 20 rounds                 |
-| Charge and cancel at the same moment             | `REFUNDED` or `CANCELLED`, never `CHARGED`, 20 rounds       |
-| Two payment completions at the same moment       | 1 `ConfirmSeatCommand` in each of 20 rounds                 |
-| Order flow through a real broker                 | `CONFIRMED` and 2 cancellations, as expected                |
-| Broker paused, then running again                | Row stays unpublished, then it is published                 |
-| Lost payment reply, three services               | `CONFIRMED` after 1 retry, 1 charge                         |
-| No payment reply, three services                 | `CANCELLED` after 3 attempts, seat free, payment `REFUNDED` |
-| Seat lost, hold expired, late payment            | `CANCELLED`, payment `REFUNDED`, no charge left             |
-| Tests passing                                    | 2035                                                        |
-| Hold latency p95, gate on vs off                 | Planned for `v0.6.0`                                        |
+| Measurement                                      | Result                                                        |
+|:-------------------------------------------------|:--------------------------------------------------------------|
+| 100 concurrent holds, one seat, Redis gate on    | 1 holder, 99 rejected, 1 database update                      |
+| 100 concurrent holds, one seat, Redis gate off   | 1 holder, 99 rejected, 100 database updates                   |
+| Confirm and expiry at the same moment            | 1 winner in each of 200 rounds                                |
+| 20 requests, same `Idempotency-Key`, same moment | 1 order and 1 command in each of 20 rounds                    |
+| Same message twice, also at the same moment      | 1 effect, 1 event, 1 inbox row                                |
+| Two payment commands, same key, same moment      | 1 payment and 1 charge in each of 20 rounds                   |
+| Charge and cancel at the same moment             | `REFUNDED` or `CANCELLED`, never `CHARGED`, 20 rounds         |
+| Two payment completions at the same moment       | 1 `ConfirmSeatCommand` in each of 20 rounds                   |
+| Order flow through a real broker                 | `CONFIRMED` and 2 cancellations, as expected                  |
+| Broker paused, then running again                | Row stays unpublished, then it is published                   |
+| Lost payment reply, three services               | `CONFIRMED` after 1 retry, 1 charge                           |
+| No payment reply, three services                 | `CANCELLED` after 3 attempts, seat free, payment `REFUNDED`   |
+| Seat lost, hold expired, late payment            | `CANCELLED`, payment `REFUNDED`, no charge left               |
+| 100 requests of one customer at once, gateway    | Burst of 10 plus 1 for each second, the rest `429`, 20 rounds |
+| 5 customers at the same moment, gateway          | Each limited on its own, 20 rounds                            |
+| Call to order-service without the secret         | `401`, no order created                                       |
+| One request through the gateway                  | One correlation id in the answer and in 6 messages            |
+| Redis paused, gateway                            | Requests pass, the limit works again after Redis runs         |
+| Tests passing                                    | 2247                                                          |
+| Hold latency p95, gate on vs off                 | Planned for `v0.6.0`                                          |
 
 ---
 
@@ -112,13 +118,17 @@ Measured by the tests with `mvn clean verify`. Each concurrency test runs 20 rou
 ## Known limitations
 
 - No authentication. The customer id is a request header and anyone with an order id can read the order ([ADR-007](docs/adr/ADR-007-order-api.md)).
+- The internal secret shows that a call came through the gateway, not who the customer is. The gateway and order-service share one secret ([ADR-009](docs/adr/ADR-009-api-gateway.md)).
+- The key of the rate limit comes from a header of the client. A client can change `X-Customer-Id` and so avoid its limit. A request without the header is limited by its address ([ADR-009](docs/adr/ADR-009-api-gateway.md)).
+- When Redis is not available the rate limit is not applied: the requests pass and the gateway logs a warning ([ADR-009](docs/adr/ADR-009-api-gateway.md)).
+- The gateway runs as one instance and has no TLS ([ADR-009](docs/adr/ADR-009-api-gateway.md)).
 - Dead-letter topics have no reader and there is no replay. The inbox is not cleaned up ([ADR-008](docs/adr/ADR-008-messaging-infrastructure.md)).
 - `payment-service` is a simulator. There is no real payment provider and no reconciliation job. A charge with an unknown result is refunded after 3 attempts, about 90 seconds ([ADR-004](docs/adr/ADR-004-payment-timeout.md)).
 - The payment timeout and the 3 attempts are the same for all orders. The timeout is a setting (default 30 seconds), the attempts are fixed.
 - One Kafka broker, one Redis, one PostgreSQL container with three databases. No failover.
 - Each service runs as one instance. Two instances could send the rows of one order out of order ([ADR-008](docs/adr/ADR-008-messaging-infrastructure.md)).
 - The hold time is one value for all seats (default 10 minutes).
-- Redis is not needed for correctness. A stale Redis key can reject a valid hold until it expires, at most the hold duration ([ADR-001](docs/adr/ADR-001-seat-hold.md)).
+- Redis is not needed for correctness of a hold. A stale Redis key can reject a valid hold until it expires, at most the hold duration ([ADR-001](docs/adr/ADR-001-seat-hold.md)).
 - Seats come from the sample data of the `local` profile (the event `evt-demo`, seats `A-1` to `A-20`) or from SQL. There is no API to create seats.
 - No frontend and no notification service in `v1.0.0` ([ADR-005](docs/adr/ADR-005-scope-and-platform.md)).
 - Local only. No cloud deployment.
