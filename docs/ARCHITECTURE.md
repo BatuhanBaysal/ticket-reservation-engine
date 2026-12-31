@@ -1,6 +1,6 @@
 # Architecture
 
-Status: the message contracts, the seat table and rules, the order table, the payment table, the outbox, the inbox, the order API, the saga, the system test module and the route of the api-gateway describe code that exists. Everything else is **Planned**, except where a decision record is linked.
+Status: the message contracts, the seat table and rules, the order table, the payment table, the outbox, the inbox, the order API, the saga, the system test module and the api-gateway describe code that exists. Everything else is **Planned**, except where a decision record is linked.
 
 ## Services
 

@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The log of the built-in rate limiter is turned off, because it writes a stack trace for each request while Redis is down. The gateway logs one warning
 - README: the gateway is in "Run the services" and "Try it" goes through the gateway, because order-service accepts only calls with the internal secret when `INTERNAL_SECRET` is set
 - The placeholder of `INTERNAL_SECRET` in `.env.example` is one line
+- README: the results of this milestone, the guarantees and the Known limitations of the gateway
 
 ---
 
