@@ -96,6 +96,21 @@ final class SystemStack implements AutoCloseable {
         }
     }
 
+    void pauseRedis() {
+        redis.getDockerClient().pauseContainerCmd(redis.getContainerId()).exec();
+    }
+
+    void unpauseRedis() {
+        Boolean paused = redis.getDockerClient()
+            .inspectContainerCmd(redis.getContainerId())
+            .exec()
+            .getState()
+            .getPaused();
+        if (Boolean.TRUE.equals(paused)) {
+            redis.getDockerClient().unpauseContainerCmd(redis.getContainerId()).exec();
+        }
+    }
+
     private static void stopGracefully(GenericContainer<?> container) {
         try {
             container.getDockerClient()
