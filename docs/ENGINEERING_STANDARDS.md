@@ -82,6 +82,7 @@ Rules every module follows. A rule is **Planned** until the first module applies
 - A system test calls the system through the gateway, like a client. A test of the access without the gateway calls a service directly.
 - A system test waits for a state with a time limit and checks the state in the databases of the services. It never waits with a fixed sleep.
 - A system test that restarts a service stops it with a signal, so its Kafka consumer leaves the group at once. A killed container keeps its partitions until the session timeout.
+- A system test that lowers a setting of a service restores the shared value in `@AfterAll`, so the next test class finds the stack as its settings say.
 - The client of a test waits at least 30 seconds for an answer. The first request of a new context is slow on a CI machine, and the default of 5 seconds fails there.
 - A test of a broker outage pauses the Kafka container with Docker, so its port does not change. A test that needs Kafka has its own container and its own context.
 - JaCoCo reports coverage. There is no percentage gate. The tests above are the quality bar.
