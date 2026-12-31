@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tests of the rate limit with a real Redis: the burst, the address key, the `429` answer, health, and Redis paused
 - Dockerfile of `api-gateway` (build stage with the Maven cache, non-root user, port 8080, health check) and its `local` profile that reads `.env`
 - `api-gateway` in the system test stack: its image is built from its Dockerfile, order-service and the gateway share the internal secret, and the system tests go through the gateway. `DirectAccessSystemTest` checks a direct call to order-service with and without the secret
+- System tests of the gateway with the real services and Redis: the correlation id in the answer and in the messages of the three services, an invalid id replaced, no order without the secret and a forged secret replaced, the `Location` header that leads to the order, the rate limit (the burst, the `429` answer with its headers, no order for a rejected request, another customer, health not limited), and Redis paused (the requests pass and the limit works again after Redis runs)
 
 ### Changed
 - The Maven version of all modules is `0.5.0-SNAPSHOT`

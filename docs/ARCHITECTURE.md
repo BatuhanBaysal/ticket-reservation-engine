@@ -893,6 +893,12 @@ The tests call the system through the gateway (`/api/orders`), like a client. Th
 
 `DirectAccessSystemTest` calls order-service directly: without the secret and with a wrong one it answers `401` in the error format and creates no order, with the right secret it answers normally, and the health endpoint needs no secret. It also checks that the gateway adds the secret, replaces a secret of the client and keeps the correlation id and the `Location` header on its own path.
 
+`GatewaySystemTest` checks the gateway with the real services. An id of the client, or an id that the gateway generates, is in the answer and in the messages of the three services: 3 of order-service, 2 of inventory-service and 1 of payment-service for an order that ends `CONFIRMED`. An invalid id is replaced. A direct `POST` with a wrong secret creates no order, a secret of the client that goes through the gateway is replaced and the order is created, and the `Location` header of a `202` leads to the order.
+
+`RateLimitSystemTest` restarts the gateway with a burst capacity of 5 and a refill of 1 a second and restores the shared value after the tests. The accepted requests of a customer are between the capacity and the capacity plus the seconds that passed plus one, the next request answers `429` with the headers of the limiter and creates no order, and another customer passes. The health endpoint is not limited.
+
+`RedisDownSystemTest` pauses Redis with Docker. The requests pass and create orders with `X-RateLimit-Remaining: -1`. After Redis runs again the limit works again.
+
 `HappyPathSystemTest` checks an order that ends `CONFIRMED`, the seat that is `SOLD`, one payment that is `CHARGED`, the correlation id of the request in the 6 outbox messages of the three services, and the change of one setting.
 
 `PaymentSystemTest` tests the required tests 8 and 9. Each scenario restarts payment-service with a simulator mode, inserts its own seat and creates its own order. The test reads the order, the seat, the payment and the outbox tables of the three services:
