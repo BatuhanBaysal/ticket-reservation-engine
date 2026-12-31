@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ---
 
 ## [Unreleased]
+
+---
+
+## [0.5.0] - 2026-12-30
 ### Added
 - Module `api-gateway` (Spring Cloud Gateway on WebFlux, port 8080) with the route `/api/orders/**` to order-service: the prefix `/api` is removed, the method, the body and the headers pass, and the `Location` header of a `202` points to `/api/orders/{id}`. Any other path answers `404` and only `/actuator/health` is exposed
 - `docs/adr/ADR-009-api-gateway.md`: the route, the correlation id, the internal secret, the rate limit and the errors of the gateway
@@ -142,7 +146,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `inventory-service` skeleton: Spring Boot application with PostgreSQL, Redis, a Liquibase baseline, a health endpoint, a Dockerfile and a Testcontainers smoke test
 - `order-service` and `payment-service` skeletons: Spring Boot applications with PostgreSQL, Kafka producer and consumer settings, a Liquibase baseline, a health endpoint, Dockerfiles and Testcontainers smoke tests
 
-[Unreleased]: https://github.com/BatuhanBaysal/ticket-reservation-engine/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/BatuhanBaysal/ticket-reservation-engine/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/BatuhanBaysal/ticket-reservation-engine/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/BatuhanBaysal/ticket-reservation-engine/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/BatuhanBaysal/ticket-reservation-engine/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/BatuhanBaysal/ticket-reservation-engine/compare/v0.1.0...v0.2.0
